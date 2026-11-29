@@ -110,3 +110,12 @@ html:not([data-phone]) .wallet small{display:none}
 
 /* 批3：手机端编辑器单列时行高别拉伸，工具行紧跟画布 */
 @media(max-width:760px){[data-panel=editor] .editor-layout{grid-template-rows:auto auto;align-content:start}}
+
+/* 兑换码面板（v1.2.4）：一行输入 + 一行状态，窄屏自动换行 */
+.redeem-box{display:grid;gap:10px;padding:4px 2px 8px}
+.redeem-label{font-size:.85rem;opacity:.7}
+.redeem-row{display:flex;gap:10px;flex-wrap:wrap}
+.redeem-row input{flex:1 1 220px;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid rgba(0,0,0,.18);font:inherit;letter-spacing:.08em;text-transform:uppercase}
+.redeem-status{margin:0;min-height:1.4em;font-size:.9rem}
+.redeem-status[data-tone=good]{color:#2f7d4f}
+.redeem-status[data-tone=bad]{color:#9c3a2f}

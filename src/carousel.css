@@ -1,5 +1,7 @@
 /* 轮播指示区：12 个小圆点一行排开，窄屏横向滚动；数字只出现在计数器里 */
-.carousel-controls{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;max-width:calc(100% - 12px);padding:3px 6px;border:1px solid var(--xz-line,#d6cfba);border-radius:999px;background:#fcf8efed;color:var(--xz-cui,#416052);box-shadow:0 4px 18px #4d554018;backdrop-filter:blur(6px)}
+.carousel-controls{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;max-width:calc(100% - 12px);padding:4px 6px 9px;border:1px solid var(--xz-line,#d6cfba);border-radius:16px;background:#fcf8efed;color:var(--xz-cui,#416052);box-shadow:0 4px 18px #4d554018;backdrop-filter:blur(6px)}
+.carousel-progress{position:absolute;left:16px;right:16px;bottom:3px;height:2px;border-radius:2px;background:#d6cfba80;overflow:hidden}
+.carousel-progress i{display:block;width:0;height:100%;border-radius:2px;background:var(--xz-jin,#ad8546);transition:width 260ms var(--xz-ease-out,ease)}
 .carousel-controls .terra-arrow{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer}
 .carousel-controls .terra-arrow:hover{background:#e5e7d9}
 .carousel-controls .terra-arrow:focus-visible{outline:2px solid var(--xz-jin,#ad8546);outline-offset:2px}
@@ -11,6 +13,15 @@
 .terra-dot.is-active::before,.terra-dot[aria-current=true]::before{background:currentColor;transform:scale(1.25)}
 .terra-dot:focus-visible{outline:2px solid var(--xz-jin,#ad8546);outline-offset:-4px}
 .terra-counter{flex:none;padding:0 8px 0 4px;font-size:11px;letter-spacing:.08em;line-height:1;color:var(--xz-ink-3,#8b8574);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* 首页切换条：12 张缩略图卡片，当前项高亮、其余压暗；窄屏横滑不换行 */
+.carousel-dots.is-thumbs{gap:4px;padding:0 2px;scroll-snap-type:x proximity}
+.carousel-controls .terra-thumb{position:relative;flex:0 0 44px;width:44px;height:44px;padding:0;border:1px solid var(--xz-line,#d6cfba);border-radius:10px;background:#f2ecdc;overflow:hidden;scroll-snap-align:center;opacity:.62;filter:saturate(.72);transition:opacity 220ms var(--xz-ease-out,ease),filter 220ms var(--xz-ease-out,ease),border-color 220ms var(--xz-ease-out,ease),transform 220ms var(--xz-ease-out,ease)}
+.carousel-controls .terra-thumb::before{display:none}
+.carousel-controls .terra-thumb img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.carousel-controls .terra-thumb:hover{opacity:.9;filter:none}
+.carousel-controls .terra-thumb.is-active,.carousel-controls .terra-thumb[aria-current=true]{opacity:1;filter:none;border-color:var(--xz-jin,#ad8546);box-shadow:0 0 0 2px #ad8546 inset,0 2px 8px #4d554026;transform:translateY(-1px)}
+.carousel-controls .terra-thumb:focus-visible{outline:2px solid var(--xz-jin,#ad8546);outline-offset:2px}
 
 /* 首页文物文案：名字在前，归属地图用小 chip，朝代/馆藏小字，简介保留（悬停/聚焦/触屏展开） */
 .hero-carousel .hero-caption{display:block;z-index:3;bottom:64px;width:min(94%,460px);max-width:none;padding:11px 15px 12px}
@@ -38,7 +49,7 @@
 .opening-screen[data-opening-stage=map] .opening-layout{grid-template-columns:minmax(260px,.8fr) minmax(0,1.5fr)}
 .preset-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
 .practice-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-@media(max-width:760px){.prologue-porcelain{height:340px}.hero-carousel .hero-caption{bottom:58px;padding:9px 12px 10px}.hero-carousel .hero-caption .hero-name{font-size:16px}.carousel-controls{gap:0;padding:2px 4px}.carousel-controls .terra-arrow{flex-basis:44px;width:44px;height:44px}.terra-counter{padding:0 6px 0 2px;font-size:10px}.scene-carousel{height:360px}.opening-screen[data-opening-stage=map] .opening-layout{display:flex;flex-direction:column;gap:20px}.opening-scene-section{order:-1}.opening-header{gap:10px}.opening-sound{margin-left:0}}
+@media(max-width:760px){.prologue-porcelain{height:340px}.hero-carousel .hero-caption{bottom:64px;padding:9px 12px 10px}.hero-carousel .hero-caption .hero-name{font-size:16px}.carousel-controls{gap:0;padding:4px 4px 9px;max-width:calc(100% - 8px)}.carousel-controls .terra-arrow{flex-basis:40px;width:40px;height:40px}.carousel-dots.is-thumbs{gap:3px}.carousel-progress{left:12px;right:12px}.terra-counter{padding:0 6px 0 2px;font-size:10px}.scene-carousel{height:360px}.opening-screen[data-opening-stage=map] .opening-layout{display:flex;flex-direction:column;gap:20px}.opening-scene-section{order:-1}.opening-header{gap:10px}.opening-sound{margin-left:0}}
 html[lang=en] .opening-copy>h1{font-size:clamp(32px,3.2vw,48px);overflow-wrap:normal;letter-spacing:0}
 html[lang=en] .opening-copy>h1>span{display:inline-block}
-@media(prefers-reduced-motion:reduce){.carousel-dots{scroll-behavior:auto}.terra-dot::before,.hero-carousel .hero-skeleton,.hero-carousel .hero-caption{transition:none}.scene-carousel canvas,.hero-carousel canvas{transition:none}}
+@media(prefers-reduced-motion:reduce){.carousel-dots{scroll-behavior:auto}.terra-dot::before,.hero-carousel .hero-skeleton,.hero-carousel .hero-caption,.carousel-controls .terra-thumb,.carousel-progress i{transition:none}.scene-carousel canvas,.hero-carousel canvas{transition:none}}

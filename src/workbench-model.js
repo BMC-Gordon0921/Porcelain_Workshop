@@ -2,16 +2,20 @@ import {canvasSize} from './platform/canvas-metrics.js';
 import * as THREE from 'three';
 import {createRenderer} from './platform/renderer.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createKilnModel} from './kiln-view.js';
 import {disposeSceneTree} from './scene-environment.js';
 import {decalCanvas} from './decals.js';
+import {woodTexture, clothTexture} from './cabinet-textures.js';
 import {PALETTE, THUMB_SIZE} from './sculpture.js';
 import {V12} from './assets/data/v12.js';
 
 // 展示柜：1.30 × 0.52 × 1.92 m 的木质三层柜，正面朝 +Z，底面贴地。
-// 每层 3 格；摆进来的作品用它的 28×28 缩略图做成一枚小瓷牌立在格子里。
+// 柜体与框料是木纹材质（CanvasTexture 程序化木纹），三层板铺本站纹样布（四站各一套布纹），
+// 都贴在网格上——不是背景图。每层 3 格；摆进来的作品用 28×28 缩略图做成小瓷牌立在格子里。
 // 题签解锁的纹样装扮贴在背板上，默认关——玩家在面板里自己挑。
-const CABINET={w:1.3,d:.52,h:1.92,board:.032,shelfY:[.16,.72,1.28],colX:[-.42,0,.42]};
+const CABINET={w:1.3,d:.52,h:1.92,board:.032,base:.14,crown:.06,frame:.04,frameD:.02,shelfY:[.16,.72,1.28],colX:[-.42,0,.42]};
+const WOOD_REPEAT=1.6; // 木纹每米重复次数，让不同大小的板件纹理密度一致
 function plaqueTexture(thumb){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=THUMB_SIZE;
  const ctx=canvas.getContext('2d');
@@ -22,16 +26,40 @@ function plaqueTexture(thumb){
  return texture;
 }
 export function createCabinetModel({level=V12.cabinet.baseLevel,scene=0}={}){ const group=new THREE.Group();group.name='workbench-cabinet';
- const wood=new THREE.MeshStandardMaterial({color:0x33210f,roughness:.55});
+ const {w,d,h,board,base,crown,frame,frameD,shelfY,colX}=CABINET;
+ const topIn=h-crown,innerTop=topIn-.026;              // 冠线底面 / 柜内净高上沿
+ let woodMap=woodTexture(),clothMap=clothTexture(scene),clothScene=scene;
+ const wood=new THREE.MeshStandardMaterial({map:woodMap,roughness:.58});
+ const cloth=new THREE.MeshStandardMaterial({map:clothMap,roughness:.92});
  const inner=new THREE.MeshStandardMaterial({color:0x9e8d7a,roughness:.7});
- const put=(w,h,d,x,y,z,material)=>{const m=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,2,.006),material);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;group.add(m);return m;};
- const {w,d,h,board,shelfY,colX}=CABINET;
- put(w,.14,d*1.04,0,.07,0,wood);                                   // 底座
- for(const s of [-1,1])put(board,h-.14,d,s*(w/2-board/2),h/2,0,wood); // 两侧板
- put(w+.08,board,d+.06,0,h-board/2,0,wood);                        // 顶冠
- for(const y of shelfY)put(w-board*2,.022,d-.05,0,y,0,inner);      // 三层板
- for(const s of [-1,1])put(.018,shelfY[2]-shelfY[0],d-.07,s*w/6,1.02,0,inner); // 两块立隔板
- const back=put(w-board*2,h-.34,.012,0,h/2,-(d/2-.03),inner.clone());           // 背板（装扮换它的贴图）
+ const groove=new THREE.MeshStandardMaterial({color:0x1e1712,roughness:.9});
+ // uvScale 为 0 表示不缩放 UV（布面按一整块画，铺满板面）；否则按米缩放，木纹密度一致
+ const geo=(gw,gh,gd,x,y,z,uvScale=0)=>{const g=new RoundedBoxGeometry(gw,gh,gd,1,.004);
+  if(uvScale){const uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*gw*uvScale,uv.getY(i)*gh*uvScale);}
+  g.translate(x,y,z);return g;};
+ const woodGeos=[],clothGeos=[],innerGeos=[],grooveGeos=[];
+ woodGeos.push(geo(w-.08,.10,d-.08,0,.05,0,WOOD_REPEAT));                       // 踢脚（内收，落地阴影缝）
+ woodGeos.push(geo(w,base-.10,d,0,.10+(base-.10)/2,0,WOOD_REPEAT));             // 底板
+ for(const s of [-1,1])woodGeos.push(geo(board,topIn-base,d,s*(w/2-board/2),base+(topIn-base)/2,0,WOOD_REPEAT)); // 两侧板
+ woodGeos.push(geo(w,.026,d,0,innerTop+.013,0,WOOD_REPEAT));                    // 顶板
+ woodGeos.push(geo(w+.06,crown,d+.04,0,h-crown/2,0,WOOD_REPEAT));               // 冠线
+ woodGeos.push(geo(w+.02,.018,d+.008,0,topIn-.009,0,WOOD_REPEAT));              // 冠下束腰线
+ for(const y of shelfY)clothGeos.push(geo(w-board*2,.024,d-.05,0,y,.015));     // 三层板铺布
+ const spanH=shelfY[2]-shelfY[0]-.024;
+ for(const s of [-1,1])innerGeos.push(geo(.018,spanH,d-.07,s*w/6,(shelfY[0]+shelfY[2])/2,.005,WOOD_REPEAT)); // 立隔板
+ // 前框料：两根立梃 + 四根横档；玻璃槽贴着框料内侧，是深色凹槽细条（正面朝 +Z）
+ const stileH=topIn-.018-base-.012,railW=w-frame*2,rails=[innerTop-.015,...shelfY];
+ for(const s of [-1,1])woodGeos.push(geo(frame,stileH,frameD,s*(w/2-frame/2),base+.012+stileH/2,d/2-frameD/2,WOOD_REPEAT));
+ for(const z of rails)woodGeos.push(geo(railW,.030,frameD,0,z,d/2-frameD/2,WOOD_REPEAT));
+ const gx=w/2-frame-.004,gy=d/2-frameD-.004;
+ for(const s of [-1,1])grooveGeos.push(geo(.008,stileH,.014,s*gx,base+.012+stileH/2,gy));
+ for(const z of rails)grooveGeos.push(geo(railW,.008,.014,0,z,gy));
+ // 同材质的零件合并成一个网格：柜体只留 4 个 draw call（木/布/内衬/玻璃槽）
+ const merge=(geos,material)=>{if(!geos.length)return null;const merged=mergeGeometries(geos,false);geos.forEach(g=>g.dispose());
+  const mesh=new THREE.Mesh(merged,material);mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);return mesh;};
+ merge(woodGeos,wood);merge(clothGeos,cloth);merge(innerGeos,inner);merge(grooveGeos,groove);
+ const back=new THREE.Mesh(geo(w-board*2,innerTop-base-.02,.012,0,base+(innerTop-base-.02)/2,-(d/2-.006)),inner.clone()); // 背板（装扮换它的贴图）
+ back.castShadow=back.receiveShadow=true;group.add(back);
  const anchors=shelfY.flatMap(y=>colX.map(x=>({x,y:y+.024,z:-.03})));
  const plaques=[];let plaqueKey=null,skinOn=null,skinScene=-1,skinTexture=null;
  function rebuild(slots){
@@ -51,6 +79,11 @@ export function createCabinetModel({level=V12.cabinet.baseLevel,scene=0}={}){ co
  function update(dt,{level:current=level,slots=[],skin=false,scene:currentScene=scene}={}){
   const open=Math.max(V12.cabinet.baseLevel,Math.min(V12.cabinet.tiers,current))*V12.cabinet.slotsPerTier;
   rebuild(slots.slice(0,open));
+  if(clothScene!==currentScene){ // 换站：层板布纹跟着本站色系重画
+   clothScene=currentScene;
+   const next=clothTexture(currentScene);cloth.map=next;cloth.needsUpdate=true;
+   clothMap.dispose();clothMap=next;
+  }
   if(skinOn!==!!skin||(skin&&skinScene!==currentScene)){
    skinOn=!!skin;skinScene=currentScene;
    if(skinOn){

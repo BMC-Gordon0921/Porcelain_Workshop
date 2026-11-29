@@ -10,6 +10,7 @@ import {ATLAS} from './assets/data/atlas.js';
 import {SCENES} from './campaign.js';
 import {HeroPlayback} from './hero-playback.js';
 import {createCarouselControls} from './carousel-controls.js';
+import {bindOrbitGesture} from './platform/orbit-gesture.js';
 import {loadArtifact, releaseArtifact} from './artifact-model.js';
 import {getLang, onLangChange} from './i18n.js';
 
@@ -80,7 +81,7 @@ export function createHeroCarousel(host) {
     <div class="hero-caption" aria-live="polite" data-no-i18n></div>
     <div class="hero-skeleton" aria-hidden="true"></div>
     <div class="hero-fallback" role="alert" hidden><span>模型加载失败</span><small></small><button type="button">重新加载</button></div>
-    <span class="hero-hint">拖动旋转 · 悬停查看</span>
+    <span class="hero-hint">拖动旋转 · 滚轮或双指缩放</span>
   `;
 
   const canvas = host.querySelector('.hero-canvas');
@@ -128,7 +129,6 @@ export function createHeroCarousel(host) {
   let errorId = '';
   let hovered = false;
   let focused = false;
-  let drag = null;
 
   function on(target, type, handler, options) {
     target.addEventListener(type, handler, options);
@@ -161,6 +161,10 @@ export function createHeroCarousel(host) {
     if (current) {
       for (const [modelId, entry] of models) entry.group.visible = modelId === id;
       shownId = id;
+    }
+    if (shownId && shownId !== framedId) {
+      framedId = shownId;
+      reframe(shownId);
     }
     // 当前件没到位时用 .hero-skeleton 占位，到位后 240ms 淡出（CSS 过渡），不露上一件的错位画面。
     const ready = Boolean(current);
@@ -224,7 +228,9 @@ export function createHeroCarousel(host) {
         group.rotation.y = BASE_ROTATION;
         group.visible = false;
         scene.add(group);
-        models.set(id, {group});
+        // 取景用包围球（随时可算、与旋转无关），存下来给相机用
+        const sphere = new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere());
+        models.set(id, {group, sphere});
         trim();
         sync();
       })
@@ -243,29 +249,117 @@ export function createHeroCarousel(host) {
     controls.update();
   }
 
-  let viewDistance = 1, pitch = Math.atan(0.18);
-  const MAX_PITCH = THREE.MathUtils.degToRad(14); // 最低平视（0），最高略俯
-  // 真实约束不是角度而是眼高：眼位一旦高过器口，就会看进碗里。所以按器高压一个硬顶。
-  const maxEye = () => FRAME_HEIGHT * 0.30;
+  // —— 取景与手感 ——
+  // 相机绕文物做球面取景：默认是一点俯视的 3/4 正面（文物自身还带 BASE_ROTATION 侧角），
+  // 可以拖到接近俯视。取景距离由「包围球半径 / 最窄半视角」求出，包围球与旋转无关，
+  // 所以转到任何俯仰角都不会出画、不会被裁切；仰角下限 5°，眼位永远高于球心，不会穿到地面以下。
+  const PITCH_MIN = THREE.MathUtils.degToRad(5); // 几乎平视
+  const PITCH_MAX = THREE.MathUtils.degToRad(72); // 接近俯视，但不到 90°，不透视穿帮
+  const PITCH_START = THREE.MathUtils.degToRad(20); // 默认略俯视
+  const PITCH_GAIN = 0.0042; // 垂直拖动 1px 转多少弧度
+  const SPIN_GAIN = 0.01; // 水平拖动 1px 转多少弧度（文物自身绕轴）
+  const PITCH_DAMPING = 12; // 跟手阻尼
+  const ZOOM_DAMPING = 10;
+  const INERTIA_DECAY = 3.4; // 松手后角速度衰减
+  const OVERSCROLL = 0.085; // 越界最多再多走这么多弧度（橡皮筋）
+  const ZOOM_MIN = 0.72;
+  const ZOOM_MAX = 1.6;
+  const FRAME_PADDING = 1.06;
+  const focus = new THREE.Vector3(0, TARGET_HEIGHT * 0.5, 0);
+  let radius = FRAME_HEIGHT * 0.6; // 当前件包围球半径（取景基准）
+  let fitDistance = 1; // 刚好框住包围球的相机距离
+  let pitch = PITCH_START;
+  let pitchGoal = PITCH_START;
+  let pitchSpeed = 0; // 松手后的垂直惯性
+  let spinSpeed = 0; // 松手后的水平惯性
+  let lastMove = 0;
+  let zoom = 1;
+  let zoomGoal = 1;
+  let framedId = null;
+  let cursorGrabbing = false;
 
-  const applyCamera = () => {
-    const eye = Math.min(Math.sin(pitch) * viewDistance, maxEye());
-    camera.position.set(0, eye, Math.cos(pitch) * viewDistance);
-    camera.lookAt(0, 0, 0);
+  const placeCamera = () => {
+    const distance = fitDistance * zoom;
+    camera.position.set(
+      focus.x,
+      focus.y + Math.sin(pitch) * distance,
+      focus.z + Math.cos(pitch) * distance,
+    );
+    camera.lookAt(focus);
   };
+
+  const fit = () => {
+    // 竖屏时水平视角更窄，取两个半视角里更窄的那个，横竖都不裁切
+    const halfV = THREE.MathUtils.degToRad(camera.fov / 2);
+    const halfH = Math.atan(Math.tan(halfV) * camera.aspect);
+    fitDistance = (radius * FRAME_PADDING) / Math.sin(Math.min(halfV, halfH));
+  };
+
+  // 换件时按新件的包围球重新取景（立刻落位，不插值，避免切换瞬间抖一下）
+  function reframe(id) {
+    const entry = models.get(id);
+    if (entry?.sphere) {
+      radius = entry.sphere.radius;
+      focus.copy(entry.sphere.center);
+    } else {
+      radius = FRAME_HEIGHT * 0.6;
+      focus.set(0, TARGET_HEIGHT * 0.5, 0);
+    }
+    fit();
+    placeCamera();
+  }
+
+  // 每帧推进一次：惯性 → 回弹限位 → 帧率无关的指数逼近
+  function stepOrbit(dt) {
+    const held = gesture.active;
+    if (held && performance.now() - lastMove > 80) {
+      // 手停在原地就没有惯性，避免松手时甩一下
+      pitchSpeed = 0;
+      spinSpeed = 0;
+    }
+    const entry = models.get(shownId);
+    if (!held) {
+      if (pitchSpeed) {
+        pitchGoal += pitchSpeed * dt;
+        pitchSpeed *= Math.exp(-INERTIA_DECAY * dt);
+        if (Math.abs(pitchSpeed) < 0.01) pitchSpeed = 0;
+      }
+      if (spinSpeed && entry) {
+        entry.group.rotation.y += spinSpeed * dt;
+        spinSpeed *= Math.exp(-INERTIA_DECAY * dt);
+        if (Math.abs(spinSpeed) < 0.02) spinSpeed = 0;
+      }
+      // 回弹限位：越界的目标角被拉回合法区间
+      const clamped = Math.min(PITCH_MAX, Math.max(PITCH_MIN, pitchGoal));
+      if (clamped !== pitchGoal) {
+        pitchGoal = clamped;
+        pitchSpeed *= 0.35;
+      }
+    }
+    pitch += (pitchGoal - pitch) * (1 - Math.exp(-PITCH_DAMPING * dt));
+    if (Math.abs(pitchGoal - pitch) < 1e-4) pitch = pitchGoal;
+    zoom += (zoomGoal - zoom) * (1 - Math.exp(-ZOOM_DAMPING * dt));
+    if (Math.abs(zoomGoal - zoom) < 5e-4) zoom = zoomGoal;
+    placeCamera();
+    const grabbing = gesture.active;
+    if (grabbing !== cursorGrabbing) {
+      cursorGrabbing = grabbing;
+      canvas.style.cursor = grabbing ? 'grabbing' : '';
+    }
+  }
 
   function resize() {
     const {w, h} = canvasSize(canvas);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    viewDistance = FRAME_HEIGHT / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
-      / Math.min(1, camera.aspect / 1.3);
-    applyCamera();
     camera.updateProjectionMatrix();
+    fit();
+    placeCamera();
   }
 
   const names = ARTIFACT_ORDER.map(id => artifactInfo(id, getLang()).name);
-  const controls = createCarouselControls(host, playback, {names, onChange: () => present()});
+  const thumbs = ARTIFACT_ORDER.map(id => publicAsset(artifactImages(id).thumb));
+  const controls = createCarouselControls(host, playback, {names, thumbs, onChange: () => present()});
 
   const unsubscribeLang = onLangChange(() => {
     if (active >= 0) renderCaption(active, true);
@@ -283,45 +377,68 @@ export function createHeroCarousel(host) {
   on(host, 'focusout', event => {
     if (!host.contains(event.relatedTarget)) focused = false;
   });
-  on(canvas, 'pointerdown', event => {
-    drag = {id: event.pointerId, x: event.clientX, y: event.clientY};
-    canvas.setPointerCapture?.(event.pointerId);
-    canvas.style.cursor = 'grabbing';
+  // 单指/单键拖动 = 旋转（水平绕文物、垂直俯仰），双指捏合 = 缩放。
+  // 手势层只给增量，阻尼/惯性/限位全在 stepOrbit 里按 dt 推进，所以拖拽和帧率解耦、不抖。
+  const gesture = bindOrbitGesture(canvas, on, {
+    enabled: () => !disposed && !suspended && host.offsetParent !== null,
+    rotate: (dx, dy) => {
+      const now = performance.now();
+      const span = Math.max(8, now - lastMove) / 1000;
+      lastMove = now;
+      const entry = models.get(shownId);
+      if (entry && dx) {
+        const step = dx * SPIN_GAIN;
+        entry.group.rotation.y += step;
+        spinSpeed = THREE.MathUtils.clamp((step / span) * 0.5, -6, 6);
+      }
+      if (dy) {
+        // 已经顶到限位还要往外拖时加大阻力，松手再弹回来
+        const outside = pitchGoal <= PITCH_MIN || pitchGoal >= PITCH_MAX;
+        const step = dy * PITCH_GAIN * (outside ? 0.35 : 1);
+        pitchGoal = THREE.MathUtils.clamp(pitchGoal + step, PITCH_MIN - OVERSCROLL, PITCH_MAX + OVERSCROLL);
+        pitchSpeed = THREE.MathUtils.clamp((step / span) * 0.5, -6, 6);
+      }
+    },
+    zoom: scale => {
+      if (!scale || scale <= 0) return;
+      zoomGoal = THREE.MathUtils.clamp(zoomGoal / scale, ZOOM_MIN, ZOOM_MAX);
+    },
   });
-  on(canvas, 'pointermove', event => {
-    if (!drag || event.pointerId !== drag.id) return;
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    const entry = models.get(shownId);
-    if (entry) entry.group.rotation.y += dx * 0.01;
-    if (dy) {
-      pitch = Math.min(MAX_PITCH, Math.max(0, pitch + dy * 0.005));
-      applyCamera();
-    }
-  });
-  const endDrag = event => {
-    if (!drag || (event?.pointerId != null && event.pointerId !== drag.id)) return;
-    drag = null;
-    canvas.style.cursor = '';
-  };
-  on(canvas, 'pointerup', endDrag);
-  on(canvas, 'pointercancel', endDrag);
-  on(canvas, 'lostpointercapture', endDrag);
-  on(canvas, 'keydown', event => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  on(canvas, 'wheel', event => {
+    if (disposed || suspended) return;
+    const next = THREE.MathUtils.clamp(zoomGoal * Math.exp((event.deltaY || 0) * 0.0016), ZOOM_MIN, ZOOM_MAX);
+    if (next === zoomGoal) return; // 已经到缩放边界，把滚轮还给页面
     event.preventDefault();
+    zoomGoal = next;
+  }, {passive: false});
+  on(canvas, 'keydown', event => {
     const entry = models.get(shownId);
-    if (entry) entry.group.rotation.y += event.key === 'ArrowLeft' ? -0.15 : 0.15;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      if (entry) entry.group.rotation.y += event.key === 'ArrowLeft' ? -0.15 : 0.15;
+      return;
+    }
+    // 上/下 = 抬高/压低视线（更接近俯视 / 回到平视）
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      const step = event.key === 'ArrowUp' ? 0.08 : -0.08;
+      pitchGoal = THREE.MathUtils.clamp(pitchGoal + step, PITCH_MIN, PITCH_MAX);
+      return;
+    }
+    if (event.key === '+' || event.key === '=' || event.key === '-' || event.key === '_') {
+      event.preventDefault();
+      const factor = event.key === '-' || event.key === '_' ? 1.08 : 1 / 1.08;
+      zoomGoal = THREE.MathUtils.clamp(zoomGoal * factor, ZOOM_MIN, ZOOM_MAX);
+    }
   });
   on(window, 'blur', () => {
     hovered = false;
     focused = false;
-    drag = null;
+    gesture.clear();
   });
   on(document, 'visibilitychange', () => {
     lastFrame = 0;
+    gesture.clear();
   });
   on(retry, 'click', () => {
     const id = ARTIFACT_ORDER[playback.index];
@@ -347,12 +464,13 @@ export function createHeroCarousel(host) {
     const dt = lastFrame ? Math.min(0.1, Math.max(0, ms - lastFrame) / 1000) : 0;
     lastFrame = ms;
     if (suspended) return;
-    const interacting = hovered || focused || drag !== null;
+    const interacting = hovered || focused || gesture.active;
     playback.tick(dt, {paused: interacting, reduced: reduced.matches});
     if (shownId && !interacting && !reduced.matches) {
       const entry = models.get(shownId);
       if (entry) entry.group.rotation.y += dt * 0.16;
     }
+    stepOrbit(dt);
     host.classList.toggle('is-reading', interacting);
     present();
     renderer.render(scene, camera);
@@ -407,6 +525,7 @@ function createImageCarousel(host) {
   const playback = new HeroPlayback(ARTIFACT_ORDER.length);
   const controls = createCarouselControls(host, playback, {
     names: ARTIFACT_ORDER.map(id => artifactInfo(id, getLang()).name),
+    thumbs: ARTIFACT_ORDER.map(id => publicAsset(artifactImages(id).thumb)),
     onChange: render,
   });
   let timer;

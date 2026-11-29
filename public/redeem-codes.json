@@ -1,0 +1,27 @@
+{
+  "_readme": "兑换码明文与奖励。开发直接改这里即可，不用改代码、不用重新构建（public/ 原样发布）。码不区分大小写，兑换后会写进存档，一码只能兑一次。",
+  "_types": {
+    "coins": "硬币，amount = 数量",
+    "upgrade-ticket": "工作台升级券，amount = 张数；升级时优先免费用掉",
+    "sign-ticket": "题签券，amount = 张数；买题签时优先免费用掉",
+    "cabinet-skin": "展示柜皮肤，amount 忽略；按 景德镇 → 龙泉 → 德化 → 醴陵 的顺序发一个没解锁的"
+  },
+  "codes": {
+    "PORCELAIN2024": {
+      "name": "四方瓷韵 · 开窑礼",
+      "rewards": [{"type": "coins", "amount": 500}]
+    },
+    "JINGDEZHEN": {
+      "name": "瓷都入行礼",
+      "rewards": [{"type": "coins", "amount": 200}, {"type": "upgrade-ticket", "amount": 1}]
+    },
+    "TANGYING": {
+      "name": "影青刻花",
+      "rewards": [{"type": "sign-ticket", "amount": 1}]
+    },
+    "QINGHUA": {
+      "name": "青花陈设",
+      "rewards": [{"type": "cabinet-skin", "amount": 1}]
+    }
+  }
+}

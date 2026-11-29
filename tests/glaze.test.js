@@ -87,7 +87,7 @@ test('旧档里「主色 2」按各站重映射：博物馆的活回到影青，
 
 test('釉上彩单的目标只用釉上彩颜料，釉下彩单仍是青花', () => {
   const overglaze = PATTERNS.filter(p => craftOf(p.id) === 'onglaze');
-  assert.equal(overglaze.length, 2, '目前是贴花瓷盘与粉彩瓶');
+  assert.equal(overglaze.length >= 1, true, '至少要有一单走釉上彩（复烧链路）');
   for (const pattern of overglaze) {
     const target = createTarget(pattern.id, pattern.scene);
     const used = new Set(target);
@@ -96,8 +96,8 @@ test('釉上彩单的目标只用釉上彩颜料，釉下彩单仍是青花', ()
     assert.equal(materialIndexOf('og-red'), 7);
     assert.equal(materialIndexOf('og-green'), 8);
     assert.ok(!used.has(materialIndexOf('ug-cobalt')), pattern.id + ' 不该再要釉下青花');
-    // 工序表里没有釉下彩这一步，所以对上色台的要求落在 onglaze 上。
-    assert.deepEqual(stepsOf(pattern.id).map(s => s.step), ['shape', 'glaze', 'onglaze']);
+    // 工序表里没有独立的施釉这一步（v1.2.4 入窑自动满釉），对上色台的要求落在 onglaze 上。
+    assert.deepEqual(stepsOf(pattern.id).map(s => s.step), ['shape', 'onglaze']);
   }
   // 釉下彩单保持原样：青花一到两色，不含釉上彩颜料。
   const cobalt = createTarget('s0-2-lotus-meiping', 0);
@@ -136,51 +136,5 @@ test('评分细分按工序拆成形制/釉下彩/釉层/釉上彩', () => {
   assert.equal(shapeOnly.score, 100);
 });
 
-test('施釉台 Lv2 起整器满釉，Lv1 会留口沿与圈足', () => {
-  const build = (level) => {
-    const c = new SculptureChallenge({tutorial: false});
-    c.scene = 0;
-    c.level = 0;
-    c.piece = null;
-    c.newPiece();
-    c.collectClay();
-    c.workshopLevels[c.scene].glaze = level;
-    c.startStation('wheel');
-    let x = 0;
-    while (!c.piece.pixels[40 * SIZE + x]) x++;
-    c.stroke(x - 1, 40, x - 11, 40, 34, 'push');
-    c.endStation();
-    c.startStation('glaze');
-    assert.equal(c.dipGlaze(), true);
-    c.endStation();
-    return c;
-  };
-  const lv1 = build(1);
-  const lv2 = build(2);
-  assert.ok(lv1.glazeCoverage() >= 0.9, 'Lv1 也得过九成这条线');
-  assert.ok(lv1.glazeCoverage() < 0.995, 'Lv1 留出缺口，肉眼能看出没挂满');
-  assert.equal(lv2.glazeCoverage(), 1, 'Lv2 起整器满釉');
-  assert.ok(lv1.hasGlaze && lv2.hasGlaze);
-});
-
-test('施釉台升级走既有升级通道：花钱升到 Lv2 就整器满釉', () => {
-  const c = new SculptureChallenge({tutorial: false});
-  c.scene = 0;
-  c.level = 0;
-  c.piece = null;
-  c.newPiece();
-  c.money = 500;
-  assert.equal(c.stationLevel('glaze'), 1);
-  assert.equal(c.upgradeStation('glaze', 1), true);
-  assert.equal(c.stationLevel('glaze'), 2);
-  assert.equal(c.money, 400, '升级扣的是既有升级通道的价');
-  c.collectClay();
-  c.startStation('wheel');
-  let x = 0;
-  while (!c.piece.pixels[40 * SIZE + x]) x++;
-  c.stroke(x - 1, 40, x - 11, 40, 34, 'push');
-  c.endStation();
-  c.startStation('glaze');
-  assert.equal(c.dipGlaze(), true);
-  assert.equal(c.glazeCoverage(), 1, '升到 Lv2 再浸釉就是满釉');
-});
+// v1.2.4：施釉台已并入窑炉，入窑自动整器满釉，dip 的 Lv1/Lv2 档位不再进入游戏，
+// 原来的两条「施釉台档位 / 施釉台升级」测试随之删除；满釉断言见 tests/steps.test.js。

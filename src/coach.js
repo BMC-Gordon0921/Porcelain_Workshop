@@ -1,5 +1,5 @@
 // 新手教练卡：全游戏唯一的引导出口。
-// 内容跟随真实教学状态机（move→clay→wheel→carve→glaze→kiln→serve），
+// 内容跟随真实教学状态机（move→clay→wheel→carve→kiln→serve），
 // 玩家在世界里时停在左下角；打开对应工作台面板时收成面板顶部的一条提示，做完一步自动换下一步。
 // 只做表现层：不改状态机、不改评分、不加依赖。
 import {TUTORIAL_STEPS} from './tutorial.js';
@@ -8,16 +8,15 @@ import {readStorage, writeStorage} from './platform/storage.js';
 const OFF_KEY = 'terra-coach-off';
 
 // 每一步在哪个面板里教学、高亮哪个控件、属于哪个工位。
-export const COACH_PANEL = {clay: 'supply', wheel: 'editor', carve: 'editor', paint: 'editor', glaze: 'editor', kiln: 'kiln', serve: 'review'};
-export const COACH_FOCUS = {clay: '#fresh-clay', wheel: '.sculpt-canvas-wrap', carve: '.sculpt-canvas-wrap', paint: '.paint-colors', glaze: '.glaze-dip', kiln: '#fire-button', serve: '#confirm-review'};
-export const COACH_PLACE = {move: '岛上', clay: '取泥台', wheel: '塑形台', carve: '雕刻台', paint: '上色台', glaze: '施釉台', kiln: '窑炉', serve: '交付台'};
+export const COACH_PANEL = {clay: 'supply', wheel: 'editor', carve: 'editor', paint: 'editor', kiln: 'kiln', serve: 'review'};
+export const COACH_FOCUS = {clay: '#fresh-clay', wheel: '.sculpt-canvas-wrap', carve: '.sculpt-canvas-wrap', paint: '.paint-colors', kiln: '#fire-button', serve: '#confirm-review'};
+export const COACH_PLACE = {move: '岛上', clay: '取泥台', wheel: '塑形台', carve: '雕刻台', paint: '上色台', kiln: '窑炉', serve: '交付台'};
 export const COACH_GOAL = {
   move: '走两步，靠近取泥台',
   clay: '走到取泥台，按 F 领取瓷泥',
   wheel: '在画布上沿边缘拖动一次',
   carve: '在画布上刻掉一小块多余瓷泥',
   paint: '选一个颜色，在器身上画一笔',
-  glaze: '点「整器浸釉」，把器形整体挂上釉',
   kiln: '开始烧制，按住鼓风让指针留在带内',
   serve: '打开交付台，提交评分',
 };
@@ -27,7 +26,6 @@ export const COACH_GOAL_TOUCH = {
   wheel: '点「操作」打开塑形台，在画布上沿边缘拖一次',
   carve: '点「操作」打开雕刻台，刻掉一小块多余瓷泥',
   paint: '点「操作」打开上色台，选色后画一笔',
-  glaze: '点「操作」打开施釉台，点「整器浸釉」',
   kiln: '点「操作」打开窑炉，开始烧制并按住鼓风',
   serve: '点「操作」打开交付台，提交评分',
 };
@@ -38,7 +36,6 @@ const COACH_GOAL_PANEL = {
   wheel: '在画布上沿边缘拖动一次',
   carve: '在画布上刻掉一小块多余瓷泥',
   paint: '选一个颜色，在器身上画一笔',
-  glaze: '点「整器浸釉」，釉层盖住九成',
   kiln: '点「开始烧制」，按住鼓风让指针留在带内',
   serve: '点「提交评分」',
 };
@@ -52,7 +49,7 @@ export function coachStep(id) { return COACH_STEPS.find((s) => s.id === id) || n
 // 否则第一笔之后教学就从屏幕上消失了。
 export function panelStep(panel, station, step) {
   if (!step) return null;
-  if (panel === 'editor' && ['wheel', 'carve', 'paint', 'glaze'].includes(station)) return coachStep(station);
+  if (panel === 'editor' && ['wheel', 'carve', 'paint'].includes(station)) return coachStep(station);
   return coachStep(step.id);
 }
 export function coachEnabled() { try { return readStorage(OFF_KEY) !== '1'; } catch { return true; } }

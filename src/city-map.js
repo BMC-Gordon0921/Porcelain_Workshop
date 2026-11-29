@@ -2,7 +2,8 @@ import {CITY_MAP,PLACES,ROUTE_SEGMENTS,OPENING_DURATION,INTRO_DURATION,INTRO_LIN
 import logoLockup from './assets/logo-lockup.png';
 import logoMark from './assets/logo-mark.png';
 import {createSceneCarousel} from './scene-carousel.js';
-import {ORDERS_PER_SCENE} from './campaign.js';
+import {ORDERS_PER_SCENE,SCENES} from './campaign.js';
+import {V12} from './assets/data/v12.js';
 import {createOpeningTitle} from './opening-title.js';
 import {openOverlay,closeOverlay} from './overlay.js';
 
@@ -12,10 +13,17 @@ export function mapMarkup({selected=0,completed=[],mode='atlas',from=null}={}){
 }
 export function sceneRequirementsMarkup(state){
  if(!state.startedJourney)return '<p class="scene-gate unlocked">任选一处工坊，开启你的制瓷旅程。</p>';
- // v1.2.1：通行证从题签改成图鉴——当前工坊解锁 2 页即可去下一处，去过的随时能回。
- const r=state.sceneRequirements(),open=r.atlas>=r.atlasRequired;
- const stamp=r.orders===r.total,visited=state.visited?.(state.scene)||false;
- return `<div class="scene-gate ${open?'unlocked':'locked'}"><b>${open?'✓ 可以前往其它工坊':'🔒 图鉴还差 '+(r.atlasRequired-r.atlas)+' 页'}</b><ul><li class="${stamp?'met':''}">${stamp?'✓':'○'} 本站图鉴 ${r.atlas} / ${r.atlasRequired} 页解锁（共 3 页）</li><li class="met">${visited?'✓ 去过的工坊随时可回':'○ 三单全通后自动集章'}</li><li class="met">题签不再挡路：它是本站展示柜的等级与装饰凭证</li></ul></div>`;
+ // v1.2.4：解锁改成「累计判定」——已解锁的每一处工坊都满 2 页图鉴，才放行下一处城市。
+ // 回访旧地不推进解锁，所以反复返回旧世界刷不出全图。
+ const required=V12.worldGate.atlasPagesRequired;
+ const unlocked=SCENES.map((_,i)=>i).filter(i=>state.isUnlockedScene(i));
+ const next=state.nextLockedScene();
+ if(next===null){
+  return `<div class="scene-gate unlocked"><b>✓ 四站全通</b><ul>${unlocked.map(i=>`<li class="met">✓ ${PLACES[i].shortName} · 图鉴 ${state.atlasPages(i)} / 3 页</li>`).join('')}</ul></div>`;
+ }
+ const shortfall=state.gateShortfall(),open=shortfall.length===0;
+ const rows=unlocked.map(i=>`<li class="${state.worldUnlocked(i)?'met':''}">${state.worldUnlocked(i)?'✓':'○'} ${PLACES[i].shortName} · 图鉴 ${state.atlasPages(i)} / ${required} 页</li>`).join('');
+ return `<div class="scene-gate ${open?'unlocked':'locked'}"><b>${open?`✓ 可以前往 ${PLACES[next].shortName}`:`🔒 还差 ${shortfall.map(i=>PLACES[i].shortName).join('、')} 的图鉴页`}</b><ul><li class="met">规则：已解锁的每一处工坊都满 ${required} 页，才放行下一处城市</li>${rows}<li class="met">${open?`下一站：${PLACES[next].shortName}`:'回访旧地不会解锁新城市'}</li><li class="met">题签仍是本站展示柜的等级与装饰凭证</li></ul></div>`;
 }
 
 export function createOpening(host,{getState,onStart,onNewGame,onPorcelain}){
@@ -68,7 +76,7 @@ export function createOpening(host,{getState,onStart,onNewGame,onPorcelain}){
   const state=getState(),primary=host.querySelector('#start-button'),other=host.querySelector('#start-selected');
   primary.textContent=state.startedJourney?'继续当前工坊 · '+PLACES[state.scene].shortName:'从这里开始 · '+PLACES[selected].shortName;
   other.hidden=!state.startedJourney||selected===state.scene;
-  other.disabled=!state.canSelectScene(selected)||busy;other.textContent=state.canSelectScene(selected)?'前往此工坊 · '+PLACES[selected].shortName:'🔒 请先完成当前工坊';
+  other.disabled=!state.canSelectScene(selected)||busy;other.textContent=state.canSelectScene(selected)?'前往此工坊 · '+PLACES[selected].shortName:'🔒 先补齐已解锁工坊的图鉴';
   primary.disabled=busy;host.querySelector('#opening-gate').innerHTML=sceneRequirementsMarkup(state);
  }
  async function start(index){
@@ -89,7 +97,7 @@ export function createOpening(host,{getState,onStart,onNewGame,onPorcelain}){
 
 export function createCityMap(host,{state,onContinue,onReplay,onSelect,from=null}){
  let selected=state.scene,busy=false,disposed=false;
- host.innerHTML=`<div class="atlas-layout"><div class="atlas-map-column">${mapMarkup({selected,completed:state.collection.map(c=>c.scene),from})}<p class="atlas-caption">点击地点，选择下一处工坊或回访。</p></div><section class="atlas-detail"><div class="atlas-place-details"></div>${sceneRequirementsMarkup(state)}<div class="atlas-passport">${PLACES.map((p,i)=>`<span class="${state.stamps(i)>=ORDERS_PER_SCENE?'stamped':''}"><b>${p.stamp}</b><small>${state.stamps(i)>=ORDERS_PER_SCENE?'已集章':`${state.stamps(i)}/${ORDERS_PER_SCENE} 单`}</small></span>`).join('')}</div><p data-travel-error role="status"></p><div class="task-action-row"><button class="primary-button" id="map-select"></button></div><button class="atlas-replay" id="map-replay-opening">重播地图开场 ↗</button></section></div>`;
+ host.innerHTML=`<div class="atlas-layout"><div class="atlas-map-column">${mapMarkup({selected,completed:state.collection.map(c=>c.scene),from})}<p class="atlas-caption">点击地点，选择下一处工坊或回访。解锁规则：已解锁的每处工坊各满 2 页图鉴，才放行下一处城市。</p></div><section class="atlas-detail"><div class="atlas-place-details"></div>${sceneRequirementsMarkup(state)}<div class="atlas-passport">${PLACES.map((p,i)=>`<span class="${state.stamps(i)>=ORDERS_PER_SCENE?'stamped':''}"><b>${p.stamp}</b><small>${state.stamps(i)>=ORDERS_PER_SCENE?'已集章':`${state.stamps(i)}/${ORDERS_PER_SCENE} 单`}</small></span>`).join('')}</div><p data-travel-error role="status"></p><div class="task-action-row"><button class="primary-button" id="map-select"></button></div><button class="atlas-replay" id="map-replay-opening">重播地图开场 ↗</button></section></div>`;
  const image=host.querySelector('.city-map-image'), retry=host.querySelector('.map-image-retry');
  const showRetry=()=>{retry.hidden=false;image.classList.add('load-failed');};
  // 主行动按钮在渲染后会被搬到面板页脚，先拿住引用，之后只认这个节点。
@@ -98,7 +106,7 @@ export function createCityMap(host,{state,onContinue,onReplay,onSelect,from=null
  image.onload=()=>{retry.hidden=true;image.classList.remove('load-failed');};
  if(image.complete&&!image.naturalWidth)showRetry();
  retry.onclick=()=>{image.src=CITY_MAP;};
- const render=()=>{const p=PLACES[selected];host.querySelector('.atlas-place-details').innerHTML=`<h3>${p.name}</h3><p>${p.story}</p><div class="atlas-guide"><small>导览牌 · 这里是真实地点</small><b>${p.guide.look}</b><span>${p.guide.hours}</span></div><div class="atlas-sticker"><small>纪念章</small><b>${p.stamp}</b><span>${state.stamps(selected)>=ORDERS_PER_SCENE?'✓ 已集章':`${state.stamps(selected)}/${ORDERS_PER_SCENE} 单 · 三单全通盖一章`}</span><span class="atlas-motif">${p.sticker}</span></div>`;host.querySelectorAll('[data-place]').forEach(b=>{const active=Number(b.dataset.place)===selected;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});const unlocked=state.canSelectScene(selected);selectBtn.disabled=busy||!unlocked;selectBtn.textContent=busy?'正在准备工坊…':!unlocked?'🔒 请先完成当前工坊':selected===state.scene&&state.isCollected(selected)?'重温这间工坊':selected===state.scene?'继续当前工坊':'从这里开始';};
+ const render=()=>{const p=PLACES[selected];host.querySelector('.atlas-place-details').innerHTML=`<h3>${p.name}</h3><p>${p.story}</p><div class="atlas-guide"><small>导览牌 · 这里是真实地点</small><b>${p.guide.look}</b><span>${p.guide.hours}</span></div><div class="atlas-sticker"><small>纪念章</small><b>${p.stamp}</b><span>${state.stamps(selected)>=ORDERS_PER_SCENE?'✓ 已集章':`${state.stamps(selected)}/${ORDERS_PER_SCENE} 单 · 三单全通盖一章`}</span><span class="atlas-motif">${p.sticker}</span></div>`;host.querySelectorAll('[data-place]').forEach(b=>{const active=Number(b.dataset.place)===selected;b.classList.toggle('selected',active);b.classList.toggle('locked',!state.canSelectScene(Number(b.dataset.place)));b.setAttribute('aria-pressed',String(active));});const unlocked=state.canSelectScene(selected);selectBtn.disabled=busy||!unlocked;selectBtn.textContent=busy?'正在准备工坊…':!unlocked?'🔒 图鉴不足，暂不可前往':selected===state.scene&&state.isCollected(selected)?'重温这间工坊':selected===state.scene?'继续当前工坊':'从这里开始';};
  host.querySelectorAll('[data-place]').forEach(b=>b.onclick=()=>{if(!busy){selected=Number(b.dataset.place);render();}});
  const travel=async()=>{busy=true;render();const ok=await onSelect(selected);if(disposed)return;busy=false;if(!ok)host.querySelector('[data-travel-error]').textContent='场景加载失败，请重试。';render();};
  const confirm=document.createElement('dialog');confirm.className='travel-confirm';confirm.setAttribute('aria-labelledby','travel-confirm-title');

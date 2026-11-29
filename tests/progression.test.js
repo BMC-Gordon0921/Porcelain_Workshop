@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {SculptureChallenge,SIZE,PRESETS,CAMPAIGN_PRESETS,makeBlank,createTarget,suppliedClay,compareSculpture,clayEdge,pushClay,pixelsEqual} from '../src/sculpture.js';
 import {WORKBENCH_IDS,FIRE_DURATION,fireBand,fireRatio,fireGrade,orderIncome,clockPolicy} from '../src/workshop.js';
 import {createKilnModel} from '../src/kiln-view.js';
+import {V12} from '../src/assets/data/v12.js';
 const restore=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
 // 泥形按取泥台等级变，测试不能再假设「整块大方泥」：坐标一律从当前泥的真实边缘取。
 const rowEdge=(pixels,row)=>{let x=0;while(x<SIZE&&!pixels[row*SIZE+x])x++;return x;};
@@ -10,19 +11,22 @@ function pushAt(c,row,dx,options){const b=c.piece.pixels.slice(),x=rowEdge(b,row
 function shape(c){c.startStation('wheel');pushAt(c,40,-12);}
 // 单色釉单没有彩绘工序：上色台会被准入挡掉，这里只画釉下彩/釉上彩单的彩绘。
 function paint(c){if(c.craft==='monochrome')return;c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();}
-// 进窑前必须施釉：整器浸釉一次挂满，和玩家在施釉台点的按钮同一条路径。
-function glaze(c){assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();}
-function fire(c,seconds=null){if(!c.hasGlaze)glaze(c);c.fire();if(!seconds){c.tick(60);return;}c.kiln.seconds=seconds;c.kiln.remaining=0;c.finishFiring();}
+// v1.2.4：施釉并入窑炉，进窑那一刻自动整器满釉，这里不再有单独的上釉工位。
+function glaze(c){void c;}
+function fire(c,seconds=null){c.fire();if(!seconds){c.tick(60);return;}c.kiln.seconds=seconds;c.kiln.remaining=0;c.finishFiring();}
 function pass(c,ms=0){c.collectClay();shape(c);paint(c);c.piece.pixels=c.target.slice();glaze(c);c.advanceEfficiency(ms);fire(c);return c.submit();}
 
-test('all seven upgrades debit exact costs once, cap at three, and do not alter current clay',()=>{
- const c=new SculptureChallenge({tutorial:false});c.collectClay();const before=c.piece.pixels.slice();c.money=99;assert.equal(c.upgradeStation('clay'),false);c.money=2100;
- for(const id of WORKBENCH_IDS){assert.equal(c.upgradeStation(id,1),true);const balance=c.money;assert.equal(c.upgradeStation(id,1),false);assert.equal(c.money,balance);assert.equal(c.upgradeStation(id,2),true);assert.equal(c.upgradeStation(id,3),false);}
- assert.equal(c.money,0);assert.ok(pixelsEqual(before,c.piece.pixels));assert.equal(c.upgradeStation('invalid'),false);assert.deepEqual(restore(c).workshopLevels,c.workshopLevels);
+test('every workbench upgrade debits exact costs once, caps at three, and does not alter current clay',()=>{
+  const c=new SculptureChallenge({tutorial:false});c.collectClay();const before=c.piece.pixels.slice();c.money=99;assert.equal(c.upgradeStation('clay'),false);
+  c.money=WORKBENCH_IDS.length*300;const start=c.money;
+  for(const id of WORKBENCH_IDS){assert.equal(c.upgradeStation(id,1),true);const balance=c.money;assert.equal(c.upgradeStation(id,1),false);assert.equal(c.money,balance);assert.equal(c.upgradeStation(id,2),true);assert.equal(c.upgradeStation(id,3),false);}
+  assert.equal(start-c.money,WORKBENCH_IDS.length*300);assert.equal(c.money,0);assert.ok(pixelsEqual(before,c.piece.pixels));assert.equal(c.upgradeStation('invalid'),false);assert.deepEqual(restore(c).workshopLevels,c.workshopLevels);
 });
 test('upgrades remain local to each scene and practice can fund a decal after investment',()=>{
- let c=new SculptureChallenge({tutorial:false});c.money=1700;for(let i=0;i<3;i++)pass(c,300001);for(const id of WORKBENCH_IDS){c.upgradeStation(id,1);c.upgradeStation(id,2);}assert.equal(c.money,80);assert.equal(c.canPurchase,false);
- assert.equal(c.beginPractice(),true);const r=pass(c);assert.equal(r.firstPassBonus,0);assert.equal(r.efficiencyBonus,29);assert.equal(c.scenePassed,3);assert.ok(c.canPurchase);c.buyDecal();c.applyDecal();c.nextScene();c=restore(c);assert.equal(c.stationLevel('clay'),1);assert.equal(c.workshopLevels[0].clay,3);
+  let c=new SculptureChallenge({tutorial:false});c.money=1700;for(let i=0;i<3;i++)pass(c,300001);c.money=WORKBENCH_IDS.length*300+V12.signTiers[0].price-80;const purse=c.money;for(const id of WORKBENCH_IDS){c.upgradeStation(id,1);c.upgradeStation(id,2);}
+  // 六台各两级升级一共 300×6：花掉的必须恰好是这个数，且花完买不起题签。
+  assert.equal(purse-c.money,WORKBENCH_IDS.length*300);assert.equal(c.canPurchase,false);
+  assert.equal(c.beginPractice(),true);const r=pass(c);assert.equal(r.firstPassBonus,0);assert.ok(r.earned>0);assert.equal(c.scenePassed,3);assert.ok(c.canPurchase);c.buyDecal();c.applyDecal();c.nextScene();c=restore(c);assert.equal(c.stationLevel('clay'),1);assert.equal(c.workshopLevels[0].clay,3);
 });
 test('supplied clay is a different starting shape per level, and升级确实更省事',()=>{
  for(const p of PRESETS){
@@ -74,8 +78,9 @@ test('straight painting replaces the live preview and mirror paint respects clay
  assert.equal(c.piece.pixels[top*SIZE+mirror],2,'镜像笔迹落在对侧');
  assert.equal(c.piece.pixels[0],0);c.undo();assert.ok(pixelsEqual(c.piece.pixels,b));
 });
-test('firing lasts a fixed twelve seconds and needs both shaping and glaze',()=>{
- const c=new SculptureChallenge({tutorial:false});c.collectClay();assert.equal(c.fire(),false);shape(c);assert.equal(c.fire(),false);glaze(c);assert.equal(c.fire(),true);
+test('firing lasts a fixed twelve seconds and needs shaping only (glaze is automatic)',()=>{
+ const c=new SculptureChallenge({tutorial:false});c.collectClay();assert.equal(c.fire(),false);shape(c);assert.equal(c.fire(),true);
+ assert.ok(c.glazeCoverage()>=.9,'入窑自动整器满釉');
  assert.equal(c.kiln.duration,FIRE_DURATION);assert.equal(c.kiln.remaining,FIRE_DURATION);assert.ok(c.kiln.center>=.48&&c.kiln.center<=.72);
  c.setStoking(true);c.tick(1);assert.ok(c.kiln.heat>.18);c.setStoking(false);const hot=c.kiln.heat;c.tick(1);assert.ok(c.kiln.heat<hot);
  c.tick(10);assert.equal(c.kiln,null);assert.ok(c.kilnResult);assert.equal(c.kilnResult.duration,FIRE_DURATION);assert.equal(c.canSubmit,true);assert.equal(c.fire(),false);
@@ -86,8 +91,8 @@ test('grade thresholds reward the share of perfect and good seconds',()=>{
  const c=new SculptureChallenge({tutorial:false});c.collectClay();shape(c);glaze(c);c.fire();c.kiln.seconds={perfect:8,good:3,fair:1};c.kiln.remaining=0;c.finishFiring();assert.equal(c.kilnResult.grade,'perfect');assert.equal(c.kilnResult.multiplier,1.25);
  const d=new SculptureChallenge({tutorial:false});d.collectClay();shape(d);glaze(d);d.money=100;d.upgradeStation('kiln');d.fire();d.kiln.seconds={perfect:12,good:0,fair:0};d.kiln.remaining=0;d.finishFiring();assert.equal(d.kilnResult.multiplier,1.35);assert.deepEqual(restore(d).kilnResult,d.kilnResult);
 });
-test('efficiency includes exactly five minutes, never discounts, and excludes failed work',()=>{
- for(const [ms,bonus] of [[299999,20],[300000,20],[300000.001,0],[600000,0]]){const c=new SculptureChallenge({tutorial:false}),r=pass(c,ms);assert.equal(r.efficiencyBonus,bonus);assert.equal(r.earned,160+bonus);assert.equal(r.regularEarned,100);}
+test('efficiency uses the order difficulty limit, never discounts, and excludes failed work',()=>{
+  const probe=new SculptureChallenge({tutorial:false});const limit=probe.efficiency.limitMs;assert.equal(limit,360000,'第 0 区首单是难度 2，限时六分钟');for(const [ms,bonus] of [[limit-1,20],[limit,20],[limit+0.001,0],[limit*2,0]]){const c=new SculptureChallenge({tutorial:false}),r=pass(c,ms);assert.equal(r.efficiencyBonus,bonus);assert.equal(r.earned,160+bonus);assert.equal(r.regularEarned,100);}
  const c=new SculptureChallenge({tutorial:false});c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.map((v,i)=>Math.floor(i/SIZE)<60?v:0);glaze(c);fire(c);const r=c.submit();assert.equal(r.passed,false);assert.equal(r.efficiencyBonus,0);assert.equal(r.firstPassBonus,0);
  const failed=orderIncome(70,{passed:false,eligible:true,elapsedMs:100,kiln:1.25,serve:1.2});assert.equal(failed.regularEarned,105);assert.equal(failed.earned,105);
 });
@@ -148,9 +153,7 @@ test('从菜单重看教学：按现有进度挑步骤，不逼玩家重领瓷�
  c.hasClay=true;
  assert.equal(c.restartTutorial().id,'wheel');
  c.shapeEdits=1;
- // 单色釉单的工序表是 shape → glaze：形制做完后教学挑的是施釉台。
- assert.equal(c.restartTutorial().id,'glaze');
- c.startStation('glaze');c.dipGlaze();c.endStation();
+ // 单色釉单的工序表只有 shape：形制做完后教学直接挑窑炉（v1.2.4 施釉已并入窑炉）。
  assert.equal(c.restartTutorial().id,'kiln');
  c.fired=true;
  assert.equal(c.restartTutorial().id,'serve');

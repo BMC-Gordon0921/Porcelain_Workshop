@@ -47,16 +47,16 @@ test('每单的工序表与 craftOf 一致，三站顺序由工序派生', () =>
     assert.equal(c.craft, craftOf(c.preset.id));
     assert.deepEqual(c.steps, stepsOf(c.preset.id).map((s) => s.step));
     assert.deepEqual(c.steps, ['monochrome', 'onglaze'].includes(craft)
-      ? craft === 'monochrome' ? ['shape', 'glaze'] : ['shape', 'glaze', 'onglaze']
-      : ['shape', 'underglaze', 'glaze']);
+      ? craft === 'monochrome' ? ['shape'] : ['shape', 'onglaze']
+      : ['shape', 'underglaze']);
   }
-  // 单色釉不进上色台，直接指向施釉台。
+  // 单色釉不进上色台，制胚完直接去窑炉（v1.2.4 施釉已并入窑炉）。
   const mono = challenge(0, 0);
   shaped(mono);
-  assert.equal(mono.pendingStep, 'glaze');
-  assert.equal(mono.nextStation(), 'glaze');
+  assert.equal(mono.pendingStep, null);
+  assert.equal(mono.nextStation(), 'kiln');
   assert.equal(mono.stationAccess('paint').allowed, false);
-  assert.equal(mono.stationAccess('paint').next, 'glaze');
+  assert.equal(mono.stationAccess('paint').next, 'kiln');
 });
 
 test('单色釉订单只按形制评分：形制满分、一点彩都不画也算通过', () => {
@@ -76,31 +76,21 @@ test('单色釉订单只按形制评分：形制满分、一点彩都不画也�
   assert.equal(compareSculpture(painted.target, painted.target, {classes: []}).score, 100);
 });
 
-test('施釉盖住九成才算过，pendingStep 随之前进', () => {
+test('入窑自动整器满釉：不用再跑施釉台，釉层盖住九成才算过', () => {
   const c = challenge(0, 0);
   shaped(c);
   const shapePixels = c.piece.pixels.reduce((n, v) => n + (v > 0 ? 1 : 0), 0);
   assert.ok(shapePixels > 0);
   assert.equal(c.glazeCoverage(), 0);
   assert.equal(c.stepDone('glaze'), false);
-  assert.equal(c.pendingStep, 'glaze');
-  assert.equal(c.preFireReady, false);
-  assert.equal(c.fire(), false, '没釉不能入窑');
-
-  // 只补一笔：覆盖率远不到九成。
-  assert.equal(c.startStation('glaze'), true);
-  assert.equal(c.stroke(48, 56, 52, 56, 3, 'glaze', 2), true);
-  assert.ok(c.glazeCoverage() < 0.9);
-  assert.equal(c.stepDone('glaze'), false);
-  // 整器浸釉：一次盖满。
-  assert.equal(c.dipGlaze(), true);
-  c.endStation();
+  // 制胚完就算准备好入窑：施釉不再是玩家要补的一步。
+  assert.equal(c.pendingPreFire, null);
+  assert.equal(c.preFireReady, true);
+  assert.equal(c.fire(), true, '制胚完就能入窑，入窑时自动满釉');
   assert.ok(c.glazeCoverage() >= 0.9);
   assert.equal(c.stepDone('glaze'), true);
   assert.equal(c.hasGlaze, true);
-  assert.equal(c.pendingStep, null, '所有工序都完成了');
   assert.equal(c.nextStation(), 'kiln');
-  assert.equal(c.fire(), true);
 });
 
 test('v10 老档恢复出釉层，且还能进窑', () => {
@@ -162,19 +152,21 @@ test('撤销能回退釉层，坏的掩模只回落成全 0', () => {
 test('釉上彩单：先烧成釉面，画完釉上彩再复烧定色才能交付', () => {
   const c = challenge(3, 0);
   assert.equal(c.craft, 'onglaze');
-  assert.deepEqual(c.steps, ['shape', 'glaze', 'onglaze']);
+  assert.deepEqual(c.steps, ['shape', 'onglaze']);
   shaped(c);
-  c.piece.pixels = c.target.slice();
-  dip(c);
-  assert.equal(c.preFireReady, true, '窑前只要形制与釉层');
+  assert.equal(c.preFireReady, true, '窑前只要形制：釉层并入窑炉自动上釉');
   assert.equal(c.fire(), true);
   c.tick(60);
   assert.equal(c.fired, true);
   assert.equal(c.refirePending, true, '烧成后还差釉上彩这一步');
   assert.equal(c.canSubmit, false, '复烧前不许交付');
-  assert.equal(c.nextStation(), 'kiln');
+  // 回归：首烧一完成按钮就变「开始复烧」，玩家点了 refire() 返回 false 且毫无提示 = 复烧卡死。
+  assert.equal(c.kilnAction.kind, 'blocked', '还没画釉上彩，按钮不能是「开始复烧」');
+  assert.equal(c.kilnAction.label, '待釉上彩');
+  assert.equal(c.kilnAction.enabled, false);
+  assert.equal(c.nextStation(), 'paint', '首烧之后下一站是上色台：釉上彩画在烧成的器上');
   assert.equal(c.stationAccess('serve').allowed, false);
-  assert.equal(c.stationAccess('serve').next, 'kiln');
+  assert.equal(c.stationAccess('serve').next, 'paint');
   // 窑变是另一条路（免费换釉色），釉上彩单不走它。
   assert.equal(c.canRefire(), false);
 
@@ -193,6 +185,7 @@ test('釉上彩单：先烧成釉面，画完釉上彩再复烧定色才能交�
   assert.equal(c.kilnResult.refired, true);
   assert.equal(c.kilnResult.variant, null, '工序复烧不摇窑变');
   assert.equal(c.stationAccess('paint').allowed, false, '复烧后釉上彩定色，不能再改画');
+  assert.equal(c.kilnAction.kind, 'done', '复烧完成后按钮才是「完成 · 返回工坊」');
   assert.equal(c.canSubmit, true);
   const result = c.submit();
   assert.equal(result.valid, true);

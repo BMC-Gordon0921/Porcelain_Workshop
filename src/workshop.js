@@ -1,14 +1,16 @@
-export const WORKBENCH_IDS = ['clay','wheel','carve','paint','glaze','kiln','serve'];
+export const WORKBENCH_IDS = ['clay','wheel','carve','paint','kiln','serve'];
 export const UPGRADE_COSTS = {1:100,2:200};
 export const FIRST_PASS_BONUS = 60;
+// 效率限时按订单难度（本站第几单，1→5 越来越难）给：5 / 6 / 7 / 8 / 10 分钟。
+export const EFFICIENCY_LIMITS_MS = [300000,360000,420000,480000,600000];
 export const EFFICIENCY_LIMIT_MS = 300000;
+export const efficiencyLimitFor = level => EFFICIENCY_LIMITS_MS[Math.min(5,Math.max(1,Math.round(level)||1))-1];
 export const WORKBENCHES = {
  clay:{name:'取泥台',effects:['竖长泥柱 · 需推压成形','瘦器形 · 每行收窄 40%','准坯 · 每行收窄 34%']},
  wheel:{name:'塑形台',effects:['1 像素轻辅助','2 像素轻辅助','3 像素轻辅助']},
  carve:{name:'雕刻台',effects:['连续刻刀与落刀预览','轮廓保护 · 容错 1 像素','轮廓保护 · 保留目标陶土']},
  paint:{name:'上色台',effects:['连续画笔','画笔 + 直线笔','画笔 + 直线笔 + 镜像']},
- // 施釉台：一档就能整器浸釉；后两档只描述手感，不承诺没做的机制。
- glaze:{name:'施釉台',effects:['整器浸釉','浸釉更均匀','釉面更匀净']},
+ // 施釉台在 v1.2.4 并入窑炉：入窑自动整器满釉，不再有独立的台与升级。
  kiln:{name:'窑炉',effects:['原火候倍率','火候倍率 +0.1','火候倍率 +0.2']},
  serve:{name:'交付台',effects:['订单收益 ×1','订单收益 ×1.1','订单收益 ×1.2']},
 };
@@ -54,11 +56,12 @@ export function fireGrade(seconds,duration=FIRE_DURATION){
  return ratio>=FIRE_RATIO_PERFECT?'perfect':ratio>=FIRE_RATIO_GOOD?'good':'plain';
 }
 export function fireRatio(seconds){const total=Math.max(1e-9,seconds.perfect+seconds.good+seconds.fair);return (seconds.perfect+seconds.good*.5)/total;}
-export function orderIncome(base,{kiln=1,serve=1,passed=false,elapsedMs=0,eligible=false,firstPass=false}={}){
+export function orderIncome(base,{kiln=1,serve=1,passed=false,elapsedMs=0,eligible=false,firstPass=false,limitMs=EFFICIENCY_LIMIT_MS}={}){
  const kilnEarned=Math.round(base*kiln),regularEarned=Math.round(base*kiln*serve);
- const efficient=passed&&eligible&&elapsedMs<=EFFICIENCY_LIMIT_MS;
+ const limit=Number.isFinite(limitMs)&&limitMs>0?limitMs:EFFICIENCY_LIMIT_MS;
+ const efficient=passed&&eligible&&elapsedMs<=limit;
  const efficiencyBonus=efficient?Math.round(regularEarned*.2):0,firstPassBonus=firstPass?FIRST_PASS_BONUS:0;
- return {regularEarned,kilnBonus:kilnEarned-base,serveBonus:regularEarned-kilnEarned,efficiencyBonus,firstPassBonus,earned:regularEarned+efficiencyBonus+firstPassBonus,efficiency:{elapsedMs,limitMs:EFFICIENCY_LIMIT_MS,eligible,qualified:efficient}};
+ return {regularEarned,kilnBonus:kilnEarned-base,serveBonus:regularEarned-kilnEarned,efficiencyBonus,firstPassBonus,earned:regularEarned+efficiencyBonus+firstPassBonus,efficiency:{elapsedMs,limitMs:limit,eligible,qualified:efficient}};
 }
 export const formatElapsed=ms=>`${String(Math.floor(ms/60000)).padStart(2,'0')}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}`;
 export function clockPolicy({started,helpOpen,hidden,focused,hasClay,canWork,kind,idle=false}){
