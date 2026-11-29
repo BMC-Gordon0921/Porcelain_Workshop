@@ -1,9 +1,10 @@
 export const WORKSHOP_EN = {
  '升级':'Upgrade','升级工作台':'Upgrade workbenches','升级你的工作台':'Build a better workshop',
- '取泥台':'Clay supply','塑形台':'Shaping wheel','雕刻台':'Carving bench','上色台':'Painting bench','窑炉':'Kiln','交付台':'Delivery counter',
+ '取泥台':'Clay supply','塑形台':'Shaping wheel','雕刻台':'Carving bench','上色台':'Painting bench','施釉台':'Glazing bench','窑炉':'Kiln','交付台':'Delivery counter',
  '完整白坯':'Full white clay blank','轮廓靠近目标 {}%':'Blank contour {}% closer to the target','{} 像素轻辅助':'Gentle assistance within {} px',
  '连续刻刀与落刀预览':'Continuous carving with tool preview','轮廓保护 · 容错 1 像素':'Contour guard · 1 px tolerance','轮廓保护 · 保留目标陶土':'Contour guard · preserve target clay',
  '连续画笔':'Continuous brush','画笔 + 直线笔':'Brush + straight strokes','画笔 + 直线笔 + 镜像':'Brush + straight strokes + mirror',
+ '整器浸釉':'Dip the whole piece','浸釉更均匀':'More even glaze deposit','釉面更匀净':'Cleaner glaze surface',
  '原火候倍率':'Base firing multiplier','火候倍率 +{}':'Firing multiplier +{}','订单收益 ×{}':'Order income ×{}',
  '下一级：{}':'Next level: {}','升级 · {} 币':'Upgrade · {} coins','金币不足，可通过订单赚取':'Earn more coins by completing orders','已满级':'Fully upgraded',
  '{} · 独立建设':'{} · Local workbenches','每个场景独立升级。五分钟内通过订单可多赚 20%，首次通关另得 60 币。':'Upgrade each location independently. Pass within five minutes for 20% extra income; the first pass adds 60 coins.',
