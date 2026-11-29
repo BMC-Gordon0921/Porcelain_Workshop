@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge,SIZE,PRESETS,createTarget,makeBlank,applyBrush,pushClay,compareSculpture} from '../src/sculpture.js';
+import {SculptureChallenge,SIZE,PRESETS,createTarget,makeBlank,suppliedClay,applyBrush,pushClay,compareSculpture} from '../src/sculpture.js';
 test('all five designs receive the identical full, unpainted clay clump',()=>{
  assert.equal(PRESETS.length,5);const blank=makeBlank();assert.ok(blank.filter(Boolean).length>SIZE*SIZE*.65);
  for(const p of PRESETS){const target=createTarget(p.id),r=compareSculpture(blank,target);assert.deepEqual(makeBlank(target),blank);assert.equal(r.passed,false,`${p.id} needs real work`);assert.ok(target.every(v=>v===0||v===1||v===2),'presets use only porcelain white and cobalt blue');assert.ok(r.excess>0);assert.equal(r.missing,0);assert.equal(compareSculpture(target,target).score,100);}
@@ -35,7 +35,7 @@ test('80% passes, just below 80% fails without rounding up',()=>{
  assert.equal(compareSculpture(actual,precise).passed,true);actual[4000]=2;assert.equal(compareSculpture(actual,precise).passed,false);assert.equal(compareSculpture(actual,precise).score,79.9);
 });
 test('a failed submission restarts the same level and requires a new clump',()=>{
- const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.startStation('paint');c.stroke(45,50,60,50,4,'paint',2);c.endStation();const submitted=c.piece.pixels.slice();c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,false);assert.deepEqual(r.pixels,submitted);assert.equal(c.level,0);assert.equal(c.attempt,2);assert.equal(c.hasClay,false);assert.equal(c.money,0);assert.deepEqual(c.piece.pixels,makeBlank());c.collectClay();assert.equal(c.hasClay,true);
+ const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.startStation('paint');c.stroke(45,50,60,50,4,'paint',2);c.endStation();const submitted=c.piece.pixels.slice();c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,false);assert.deepEqual(r.pixels,submitted);assert.equal(c.level,0);assert.equal(c.attempt,2);assert.equal(c.hasClay,false);assert.equal(c.money,0);assert.deepEqual(c.piece.pixels,suppliedClay(c.target,1));c.collectClay();assert.equal(c.hasClay,true);
 });
 test('three passes unlock the decal shop, not the end of the journey',()=>{
  const c=new SculptureChallenge({tutorial:false});for(let i=0;i<3;i++){assert.equal(c.level,i);c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.piece.pixels=c.target.slice();c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.score,100);assert.equal(r.earned,180);assert.equal(c.delivered,i+1);}

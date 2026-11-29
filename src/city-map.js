@@ -12,8 +12,10 @@ export function mapMarkup({selected=0,completed=[],mode='atlas',from=null}={}){
 }
 export function sceneRequirementsMarkup(state){
  if(!state.startedJourney)return '<p class="scene-gate unlocked">任选一处工坊，开启你的制瓷旅程。</p>';
- const r=state.sceneRequirements();
- return `<div class="scene-gate ${r.applied?'unlocked':'locked'}"><b>${r.applied?'✓ 可以选择下一处工坊':'🔒 完成本站后可切换工坊'}</b><ul><li class="${r.orders===r.total?'met':''}">${r.orders===r.total?'✓':'○'} 正式订单 ${r.orders} / ${r.total}</li><li class="${r.purchased?'met':''}">${r.purchased?'✓ 已购买贴画':'○ 贴画 400 币'+(r.missingCoins?' · 还差 '+r.missingCoins+' 币':' · 金币已足够')}</li><li class="${r.applied?'met':''}">${r.applied?'✓ 已完成贴花':'○ '+(r.purchased?'已购买，请继续贴花':'购买后完成贴花')}</li></ul></div>`;
+ // v1.2.1：通行证从题签改成图鉴——当前工坊解锁 2 页即可去下一处，去过的随时能回。
+ const r=state.sceneRequirements(),open=r.atlas>=r.atlasRequired;
+ const stamp=r.orders===r.total,visited=state.visited?.(state.scene)||false;
+ return `<div class="scene-gate ${open?'unlocked':'locked'}"><b>${open?'✓ 可以前往其它工坊':'🔒 图鉴还差 '+(r.atlasRequired-r.atlas)+' 页'}</b><ul><li class="${stamp?'met':''}">${stamp?'✓':'○'} 本站图鉴 ${r.atlas} / ${r.atlasRequired} 页解锁（共 3 页）</li><li class="met">${visited?'✓ 去过的工坊随时可回':'○ 三单全通后自动集章'}</li><li class="met">题签不再挡路：它是本站展示柜的等级与装饰凭证</li></ul></div>`;
 }
 
 export function createOpening(host,{getState,onStart,onNewGame,onPorcelain}){
@@ -87,7 +89,7 @@ export function createOpening(host,{getState,onStart,onNewGame,onPorcelain}){
 
 export function createCityMap(host,{state,onContinue,onReplay,onSelect,from=null}){
  let selected=state.scene,busy=false,disposed=false;
- host.innerHTML=`<div class="atlas-layout"><div class="atlas-map-column">${mapMarkup({selected,completed:state.collection.map(c=>c.scene),from})}<p class="atlas-caption">点击地点，选择下一处工坊或回访。</p></div><section class="atlas-detail"><div class="atlas-place-details"></div>${sceneRequirementsMarkup(state)}<div class="atlas-passport">${PLACES.map((p,i)=>`<span class="${state.isCollected(i)?'stamped':''}"><b>${p.stamp}</b><small>${state.isCollected(i)?'已收藏':'待收集'}</small></span>`).join('')}</div><p data-travel-error role="status"></p><div class="task-action-row"><button class="primary-button" id="map-select"></button></div><button class="atlas-replay" id="map-replay-opening">重播地图开场 ↗</button></section></div>`;
+ host.innerHTML=`<div class="atlas-layout"><div class="atlas-map-column">${mapMarkup({selected,completed:state.collection.map(c=>c.scene),from})}<p class="atlas-caption">点击地点，选择下一处工坊或回访。</p></div><section class="atlas-detail"><div class="atlas-place-details"></div>${sceneRequirementsMarkup(state)}<div class="atlas-passport">${PLACES.map((p,i)=>`<span class="${state.stamps(i)>=ORDERS_PER_SCENE?'stamped':''}"><b>${p.stamp}</b><small>${state.stamps(i)>=ORDERS_PER_SCENE?'已集章':`${state.stamps(i)}/${ORDERS_PER_SCENE} 单`}</small></span>`).join('')}</div><p data-travel-error role="status"></p><div class="task-action-row"><button class="primary-button" id="map-select"></button></div><button class="atlas-replay" id="map-replay-opening">重播地图开场 ↗</button></section></div>`;
  const image=host.querySelector('.city-map-image'), retry=host.querySelector('.map-image-retry');
  const showRetry=()=>{retry.hidden=false;image.classList.add('load-failed');};
  // 主行动按钮在渲染后会被搬到面板页脚，先拿住引用，之后只认这个节点。
@@ -96,13 +98,13 @@ export function createCityMap(host,{state,onContinue,onReplay,onSelect,from=null
  image.onload=()=>{retry.hidden=true;image.classList.remove('load-failed');};
  if(image.complete&&!image.naturalWidth)showRetry();
  retry.onclick=()=>{image.src=CITY_MAP;};
- const render=()=>{const p=PLACES[selected];host.querySelector('.atlas-place-details').innerHTML=`<h3>${p.name}</h3><p>${p.story}</p><div class="atlas-sticker"><small>纪念贴画</small><b>${p.sticker}</b><span>${state.isCollected(selected)?'✓ 已收藏 · 可选练习':selected===state.scene?'当前工坊':'等待探索'}</span></div>`;host.querySelectorAll('[data-place]').forEach(b=>{const active=Number(b.dataset.place)===selected;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});const unlocked=state.canSelectScene(selected);selectBtn.disabled=busy||!unlocked;selectBtn.textContent=busy?'正在准备工坊…':!unlocked?'🔒 请先完成当前工坊':selected===state.scene&&state.isCollected(selected)?'重温这间工坊':selected===state.scene?'继续当前工坊':'从这里开始';};
+ const render=()=>{const p=PLACES[selected];host.querySelector('.atlas-place-details').innerHTML=`<h3>${p.name}</h3><p>${p.story}</p><div class="atlas-guide"><small>导览牌 · 这里是真实地点</small><b>${p.guide.look}</b><span>${p.guide.hours}</span></div><div class="atlas-sticker"><small>纪念章</small><b>${p.stamp}</b><span>${state.stamps(selected)>=ORDERS_PER_SCENE?'✓ 已集章':`${state.stamps(selected)}/${ORDERS_PER_SCENE} 单 · 三单全通盖一章`}</span><span class="atlas-motif">${p.sticker}</span></div>`;host.querySelectorAll('[data-place]').forEach(b=>{const active=Number(b.dataset.place)===selected;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});const unlocked=state.canSelectScene(selected);selectBtn.disabled=busy||!unlocked;selectBtn.textContent=busy?'正在准备工坊…':!unlocked?'🔒 请先完成当前工坊':selected===state.scene&&state.isCollected(selected)?'重温这间工坊':selected===state.scene?'继续当前工坊':'从这里开始';};
  host.querySelectorAll('[data-place]').forEach(b=>b.onclick=()=>{if(!busy){selected=Number(b.dataset.place);render();}});
  const travel=async()=>{busy=true;render();const ok=await onSelect(selected);if(disposed)return;busy=false;if(!ok)host.querySelector('[data-travel-error]').textContent='场景加载失败，请重试。';render();};
  const confirm=document.createElement('dialog');confirm.className='travel-confirm';confirm.setAttribute('aria-labelledby','travel-confirm-title');
  confirm.innerHTML='<h3 id="travel-confirm-title">继续体验已通关的工坊？</h3><p></p><div class="task-action-row"><button class="secondary-button" data-cancel>先看看别处</button><button class="primary-button" data-go>继续体验</button></div>';
  host.append(confirm);
- const askReplay=()=>{confirm.querySelector('p').textContent='这间工坊的三单与贴花都已完成，收藏、金币与评分记录会保留；继续体验将以练习模式重做这件瓷碗。';confirm.showModal();};
+ const askReplay=()=>{confirm.querySelector('p').textContent='这间工坊的三单与题签都已完成，收藏、金币与评分记录会保留；继续体验将以体验课模式重做这件瓷碗。';confirm.showModal();};
  confirm.querySelector('[data-cancel]').onclick=()=>confirm.close();
  confirm.querySelector('[data-go]').onclick=()=>{confirm.close();void travel();};
  selectBtn.onclick=()=>{if(busy)return;if(selected===state.scene){onContinue();return;}if(state.isCollected(selected)){askReplay();return;}void travel();};

@@ -1,11 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge,clayEdge,pushClay,makeBlank,applyBrush,pixelsEqual,compareSculpture} from '../src/sculpture.js';
+import {SculptureChallenge,SIZE,clayEdge,pushClay,makeBlank,applyBrush,pixelsEqual,compareSculpture} from '../src/sculpture.js';
 import {fireBand,fireGrade,fireRatio,FIRE_DURATION} from '../src/workshop.js';
 import {HeroPlayback} from '../src/hero-playback.js';
 import {translateText} from '../src/i18n.js';
+import {V12} from '../src/assets/data/v12.js';
 
-const shape=c=>{assert.equal(c.startStation('wheel'),true);assert.equal(c.stroke(8,40,24,40,18,'push'),true);c.endStation();};
+// 泥形随取泥台等级变，起笔位置从当前泥的真实边缘推出来。
+const rowEdge=(pixels,row)=>{let x=0;while(x<SIZE&&!pixels[row*SIZE+x])x++;return x;};
+const shape=c=>{const x=rowEdge(c.piece.pixels,40)-1;assert.equal(c.startStation('wheel'),true);assert.equal(c.stroke(x,40,x+16,40,34,'push'),true);c.endStation();};
 const paint=c=>{assert.equal(c.startStation('paint'),true);assert.equal(c.stroke(45,50,60,50,4,'paint',2),true);c.endStation();};
 const prepare=(c,pixels)=>{c.collectClay();shape(c);paint(c);if(pixels)c.piece.pixels=pixels.slice();};
 const fire=(c,p=1)=>{assert.equal(c.fire(),true);if(p===1){c.tick(60);return;}c.kiln.seconds=p===.66?{perfect:10,good:1.5,fair:.5}:{perfect:0,good:10,fair:2};c.kiln.remaining=0;c.finishFiring();};
@@ -68,5 +71,5 @@ test('three minimum passes still pay for a decal with fair firing',()=>{
  const c=new SculptureChallenge({tutorial:false});for(let level=0;level<3;level++){prepare(c,null);const totals=[0,0,0];for(const v of c.target)totals[v]++;
   for(let fraction=.05;fraction<.8;fraction+=.01){const counts=[0,0,0];c.piece.pixels=c.target.map(v=>v&&++counts[v]<=totals[v]*fraction?3-v:v);const score=compareSculpture(c.piece.pixels,c.target).score;if(score>=80&&score<90)break;}
   fire(c);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.baseEarned,80);}
- assert.equal(c.money,468);assert.equal(c.buyDecal(),true);assert.equal(c.money,68);
+ assert.equal(c.money,468);assert.equal(c.buyDecal(),true);assert.equal(c.money,468-V12.signTiers[0].price);
 });

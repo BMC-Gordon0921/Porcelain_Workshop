@@ -9,7 +9,7 @@ export const EXPERIENCE_EN={
  '点击地点，选择下一处工坊或回访。':'Select a destination to explore or revisit.',
  '继续当前工坊':'Continue this workshop','前往此工坊':'Visit this workshop','从这里开始':'Start here','当前工坊':'Current workshop','等待探索':'Ready to explore','✓ 已收藏 · 可选练习':'✓ Collected · practice available',
  '继续体验已通关的工坊？':'Replay a finished workshop?','这间工坊的三单与贴花都已完成，收藏、金币与评分记录会保留；继续体验将以练习模式重做这件瓷碗。':'Its three commissions and decal are already done. Collection, coins and scores stay; continuing restarts the bowl in practice mode.','先看看别处':'Pick somewhere else','继续体验':'Replay it',
- '完成当前工坊的三单与贴花后，可任选下一处工坊。':'Complete three commissions and apply the decal, then choose any workshop.',
+ '完成当前工坊的三单后，本站图鉴收录满 2 页即可前往其它工坊。':'After three commissions, fill 2 of this site\u2019s 3 atlas pages to travel on.',
  '自由探索四个工坊，收集四种瓷器。':'Explore four workshops in any order and collect their porcelain.',
  '选择下一处工坊':'Choose the next workshop','回访工坊 / 继续练习':'Revisit / keep practicing','选择练习订单':'Choose a practice order','查看藏品':'View collection',
  '正在准备工坊…':'Preparing the workshop…','工坊加载失败':'Could not load the workshop','场景加载失败，请重试。':'Could not load the scene. Please retry.','重新加载':'Retry loading',

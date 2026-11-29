@@ -3,7 +3,7 @@ export const UPGRADE_COSTS = {1:100,2:200};
 export const FIRST_PASS_BONUS = 60;
 export const EFFICIENCY_LIMIT_MS = 300000;
 export const WORKBENCHES = {
- clay:{name:'取泥台',effects:['完整白坯','轮廓靠近目标 30%','轮廓靠近目标 50%']},
+ clay:{name:'取泥台',effects:['竖长泥柱 · 需推压成形','瘦器形 · 每行收窄 40%','准坯 · 每行收窄 34%']},
  wheel:{name:'塑形台',effects:['1 像素轻辅助','2 像素轻辅助','3 像素轻辅助']},
  carve:{name:'雕刻台',effects:['连续刻刀与落刀预览','轮廓保护 · 容错 1 像素','轮廓保护 · 保留目标陶土']},
  paint:{name:'上色台',effects:['连续画笔','画笔 + 直线笔','画笔 + 直线笔 + 镜像']},
@@ -20,9 +20,10 @@ export const FIRE_COOL_RATE = .5;
 export const FIRE_START_HEAT = .42;
 const FIRE_BAND_GOOD = .12, FIRE_BAND_PERFECT = .045;
 export const FIRE_RATIO_PERFECT = .72, FIRE_RATIO_GOOD = .38;
-export function fireBand(level=1){
- const bonus=Math.max(0,Math.min(2,Math.floor(level)-1));
- return {good:FIRE_BAND_GOOD+bonus*.012,perfect:FIRE_BAND_PERFECT+bonus*.004};
+// scale<1 收窄火候带（窑变第二次入窑用 ×0.60，默认 1 不影响第一次烧）。
+export function fireBand(level=1,scale=1){
+ const bonus=Math.max(0,Math.min(2,Math.floor(level)-1)),k=Math.max(.2,Math.min(1,scale||1));
+ return {good:(FIRE_BAND_GOOD+bonus*.012)*k,perfect:(FIRE_BAND_PERFECT+bonus*.004)*k};
 }
 const TAU=Math.PI*2;
 export function fireSeed(){return (Math.random()*4294967296)>>>0;}
@@ -58,7 +59,7 @@ export function orderIncome(base,{kiln=1,serve=1,passed=false,elapsedMs=0,eligib
  return {regularEarned,kilnBonus:kilnEarned-base,serveBonus:regularEarned-kilnEarned,efficiencyBonus,firstPassBonus,earned:regularEarned+efficiencyBonus+firstPassBonus,efficiency:{elapsedMs,limitMs:EFFICIENCY_LIMIT_MS,eligible,qualified:efficient}};
 }
 export const formatElapsed=ms=>`${String(Math.floor(ms/60000)).padStart(2,'0')}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}`;
-export function clockPolicy({started,helpOpen,hidden,focused,hasClay,canWork,kind}){
- const available=started&&!helpOpen&&!hidden&&focused;
+export function clockPolicy({started,helpOpen,hidden,focused,hasClay,canWork,kind,idle=false}){
+ const available=started&&!helpOpen&&!hidden&&focused&&!idle;
  return {efficiency:available&&hasClay&&canWork&&!['citymap','travel','upgrades','settings'].includes(kind),kiln:available&&kind==='kiln'};
 }

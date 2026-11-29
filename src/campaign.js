@@ -1,5 +1,4 @@
 import {PLACES} from './places.js';
-export const DECAL_PRICE = 400;
 export const ORDERS_PER_SCENE = 3;
 export const SAVE_KEY = 'terra-porcelain-journey-v6';
 export const SCENES = [

@@ -1,0 +1,27 @@
+/* v1.2.1 本站展示柜面板：3×3 格架 + 未摆作品 + 扩格/装扮 */
+.cabinet-panel{display:flex;flex-direction:column;gap:16px}
+.cabinet-quilt{position:relative;padding:14px;border:1px solid var(--xz-line,#d6cfba);border-radius:14px;background:linear-gradient(180deg,#f6efdd,#efe6cf);box-shadow:inset 0 1px 0 #fff9}
+.cabinet-quilt.skinned{background:linear-gradient(180deg,#f3ecdc33,#e9dfc6)}
+.cabinet-skin{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:14px;opacity:.22;pointer-events:none}
+.cabinet-grid{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(var(--cabinet-rows,1),minmax(0,1fr));gap:8px}
+.cabinet-slot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;aspect-ratio:1/1;min-height:0;padding:6px;border:1px dashed #cfc3a5;border-radius:10px;background:#fbf7ec99;color:var(--xz-ink-3,#8b8574);font:inherit;cursor:default}
+.cabinet-slot small{font-size:11px;line-height:1.4;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.cabinet-slot.filled{border-style:solid;border-color:#c9b894;background:#fffaf0;cursor:pointer;padding:4px}
+.cabinet-slot.filled:hover{border-color:var(--xz-cui,#5b7343);box-shadow:0 4px 14px #4d554018}
+.cabinet-slot.filled:focus-visible{outline:2px solid var(--xz-jin,#ad8546);outline-offset:2px}
+.cabinet-slot.filled img{width:100%;height:100%;max-height:none;object-fit:contain;image-rendering:auto}
+.cabinet-slot.filled small{flex:none;color:var(--xz-ink-2,#6f7568)}
+.cabinet-slot.locked{border-style:solid;border-color:#ded5bd;background:repeating-linear-gradient(135deg,#efe8d5 0 6px,#e9e0ca 6px 12px);opacity:.72}
+.cabinet-slot.empty{border-style:dashed}
+.cabinet-controls{display:flex;flex-direction:column;gap:12px}
+.cabinet-block{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cabinet-block .board-label{flex:1 1 100%;margin:0}
+.cabinet-block .secondary-button{min-height:44px}
+.cabinet-loose{display:flex;flex-wrap:wrap;gap:8px}
+.cabinet-loose button{display:flex;flex-direction:column;align-items:center;gap:2px;width:76px;padding:6px;border:1px solid var(--xz-line,#d6cfba);border-radius:10px;background:#fffaf0;color:var(--xz-ink,#2f4757);font:inherit;cursor:pointer}
+.cabinet-loose button img{width:52px;height:52px;object-fit:contain}
+.cabinet-loose button small{font-size:11px;color:var(--xz-ink-3,#8b8574)}
+.cabinet-loose button:hover{border-color:var(--xz-cui,#5b7343)}
+.cabinet-loose button:disabled{opacity:.5;cursor:not-allowed}
+.cabinet-controls .purchase-note{margin:0}
+@media(max-width:560px){.cabinet-slot small{font-size:10px}.cabinet-loose button{width:64px}.cabinet-loose button img{width:44px;height:44px}}

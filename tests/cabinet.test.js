@@ -1,0 +1,50 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {SculptureChallenge} from '../src/sculpture.js';
+import {V12} from '../src/assets/data/v12.js';
+const reload=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
+function pass(c){c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();assert.equal(c.fire(),true);c.tick(12);assert.equal(c.submit().passed,true);}
+test('a fresh cabinet opens one row of three slots and cannot grow before a sign',()=>{
+ const c=new SculptureChallenge({tutorial:false});
+ assert.equal(c.cabinetOpenSlots(0),V12.cabinet.slotsPerTier);
+ assert.equal(c.cabinetMaxLevel(0),V12.cabinet.baseLevel);
+ assert.equal(c.cabinetUpgradeCost(0),null);
+ c.money=999;assert.equal(c.upgradeCabinet(0),false);assert.equal(c.cabinetOf(0).level,V12.cabinet.baseLevel);
+});
+test('each scene keeps its own cabinet, tier caps the level and upgrades cost coins',()=>{
+ const c=new SculptureChallenge({tutorial:false});c.gallery=[3,0,0,0];c.money=V12.cabinet.upgradeCost[1]+V12.cabinet.upgradeCost[2];
+ assert.equal(c.cabinetMaxLevel(0),V12.cabinet.tiers);
+ assert.equal(c.upgradeCabinet(1),false);assert.equal(c.upgradeCabinet(0),true);
+ assert.equal(c.money,V12.cabinet.upgradeCost[2]);assert.equal(c.cabinetOpenSlots(0),V12.cabinet.slotsPerTier*2);assert.equal(c.cabinetOf(1).level,V12.cabinet.baseLevel);
+ assert.equal(c.upgradeCabinet(0),true);assert.equal(c.cabinetOpenSlots(0),V12.cabinet.slotsPerTier*V12.cabinet.tiers);assert.equal(c.upgradeCabinet(0),false);
+});
+test('kept pieces auto-fill open slots and placement stays inside this scene',()=>{
+ const c=new SculptureChallenge({tutorial:false});c.selectScene(0);pass(c);
+ assert.equal(c.cabinetSlots(0)[0].level,1);
+ assert.equal(c.placeInCabinet(c.cabinetOpenSlots(0),'0:1',0),false);
+ assert.equal(c.placeInCabinet(2,'1:1',0),false);
+ assert.equal(c.placeInCabinet(2,'0:1',0),true);assert.equal(c.cabinetSlots(0)[0],null);assert.equal(c.cabinetSlots(0)[2].level,1);
+ assert.equal(c.clearCabinetSlot(2,0),true);assert.equal(c.cabinetSlots(0)[2],null);
+});
+test('cabinet and skin choices survive a reload and degrade safely',()=>{
+ const c=new SculptureChallenge({tutorial:false});c.gallery=[3,0,0,0];c.money=400;c.upgradeCabinet(0);c.selectScene(0);pass(c);c.toggleCabinetSkin(0);
+ const back=reload(c);assert.equal(back.cabinetOf(0).level,2);assert.equal(back.cabinetSkin(0),true);assert.equal(back.cabinetSlots(0)[0].level,1);
+ const broken=SculptureChallenge.restore(JSON.parse(JSON.stringify({...c.serialize(),cabinet:[{level:9,slots:['9:1','0:1','0:1',null,'x',7]},null,null,null],cabinetSkins:'nope'})));
+ assert.equal(broken.cabinetOf(0).level,V12.cabinet.tiers);
+ assert.equal(broken.cabinetOf(0).slots[0],null);assert.equal(broken.cabinetOf(0).slots[1],'0:1');assert.equal(broken.cabinetOf(0).slots[2],null);
+ assert.equal(broken.cabinetSkins.every(v=>v===false),true);assert.equal(broken.cabinetOf(3).level,V12.cabinet.baseLevel);
+});
+test('the decorative skin stays off until bought and player-chosen',()=>{
+ const c=new SculptureChallenge({tutorial:false});
+ assert.equal(c.toggleCabinetSkin(0),false);assert.equal(c.cabinetSkin(0),false);
+ c.gallery=[1,0,0,0];assert.equal(c.cabinetSkin(0),false);assert.equal(c.toggleCabinetSkin(0),true);assert.equal(c.toggleCabinetSkin(0),false);
+});
+test('a signed site can top the certificate up to a higher tier by paying the difference',()=>{
+ const c=new SculptureChallenge({tutorial:false});c.gallery=[1,0,0,0];c.money=200;
+ assert.equal(c.signUpgradeCost(2),V12.signTiers[1].price-V12.signTiers[0].price);
+ assert.equal(c.signUpgradeCost(1),null);assert.equal(c.signUpgradeCost(3),V12.signTiers[2].price-V12.signTiers[0].price);
+ assert.equal(c.upgradeSign(2),true);assert.equal(c.signTier(0),2);assert.equal(c.money,200-(V12.signTiers[1].price-V12.signTiers[0].price));
+ assert.equal(c.cabinetMaxLevel(0),2);assert.equal(c.upgradeSign(1),false);assert.equal(c.upgradeSign(2),false);
+ assert.equal(c.upgradeSign(3),false);c.money=999;assert.equal(c.upgradeSign(3),true);assert.equal(c.signTier(0),3);assert.equal(c.cabinetMaxLevel(0),3);
+ assert.equal(reload(c).signTier(0),3);
+});

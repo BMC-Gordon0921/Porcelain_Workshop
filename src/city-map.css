@@ -13,3 +13,12 @@
 .city-map-image.load-failed { visibility: hidden; }
 .map-image-retry { position: absolute; top: 8px; left: 8px; z-index: 4; }
 .map-image-retry[hidden] { display: none; }
+
+/* v1.2.1 换工坊的过渡：盖住旧场景，等新场景就位再淡出。 */
+.travel-curtain{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:color-mix(in srgb,var(--xz-paper,#fbf7ec) 92%,#0000);color:var(--xz-ink-2,#4a4a44);font-family:var(--xz-font-round,inherit);opacity:0;transition:opacity 260ms ease}
+.travel-curtain[hidden]{display:none}
+.travel-curtain.is-on{opacity:1}
+.travel-curtain b{font-size:14px;font-weight:600;letter-spacing:.04em}
+.travel-spinner{width:26px;height:26px;border-radius:50%;border:3px solid color-mix(in srgb,var(--xz-cui,#5b7343) 26%,#0000);border-top-color:var(--xz-cui,#5b7343);animation:travel-spin 760ms linear infinite}
+@keyframes travel-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.travel-curtain{transition:none}.travel-spinner{animation:none}}

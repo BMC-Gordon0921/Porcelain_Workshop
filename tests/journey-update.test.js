@@ -1,15 +1,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge,PRESETS,createTarget,makeBlank,compareSculpture} from '../src/sculpture.js';
+import {SculptureChallenge,SIZE,PRESETS,createTarget,makeBlank,suppliedClay,compareSculpture} from '../src/sculpture.js';
 import {SCENES,ORDERS_PER_SCENE} from '../src/campaign.js';
+import {V12} from '../src/assets/data/v12.js';
 import {HeroPlayback} from '../src/hero-playback.js';
 
 const restore=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
 function stroke(c,station,coords,tool){assert.equal(c.startStation(station),true);c.beginStroke();assert.equal(c.stroke(...coords,tool,2),true);assert.equal(c.finishStroke(),true);}
+// 泥形随取泥台等级变，推泥的起笔点从当前泥的真实左缘算。
+function wheelStroke(c){let x=0;while(x<SIZE&&!c.piece.pixels[40*SIZE+x])x++;stroke(c,'wheel',[x-1,40,x+15,40,34],'push');}
+function carveStroke(c){let x=0;while(x<SIZE&&!c.piece.pixels[75*SIZE+x])x++;stroke(c,'carve',[x+1,75,x+4,75,2],'cut');}
 function prepareTutorial(c){
  c.advanceTutorial('move');assert.equal(c.collectClay(),true);
- stroke(c,'wheel',[8,40,24,40,18],'push');
- stroke(c,'carve',[12,75,15,75,2],'cut');
+ wheelStroke(c);
+ carveStroke(c);
  stroke(c,'paint',[45,50,60,50,4],'paint');c.endStation();
 }
 test('tutorial requires real ordered actions, persists, and undo no longer rewinds teaching',()=>{
@@ -17,13 +21,13 @@ test('tutorial requires real ordered actions, persists, and undo no longer rewin
  c.advanceTutorial('move');c=restore(c);assert.equal(c.tutorial.step,'clay');c.collectClay();
  assert.equal(c.startStation('carve'),false);assert.equal(c.startStation('paint'),false);
  c.startStation('wheel');c.beginStroke();c.finishStroke();assert.equal(c.tutorial.step,'wheel');
- stroke(c,'wheel',[8,40,24,40,18],'push');assert.equal(c.tutorial.step,'carve');
+ wheelStroke(c);assert.equal(c.tutorial.step,'carve');
  assert.equal(c.hasShape,true);
  c.undo();assert.equal(c.tutorial.step,'carve');assert.equal(c.hasShape,false);
  c.redo();assert.equal(c.tutorial.step,'carve');assert.equal(c.hasShape,true);
  c=restore(c);assert.equal(c.tutorial.step,'carve');assert.equal(c.startStation('paint'),false);
- stroke(c,'carve',[12,75,15,75,2],'cut');assert.equal(c.tutorial.step,'paint');
- c.collectClay();assert.equal(c.tutorial.step,'wheel');assert.deepEqual(c.piece.pixels,makeBlank());
+ carveStroke(c);assert.equal(c.tutorial.step,'paint');
+ c.collectClay();assert.equal(c.tutorial.step,'wheel');assert.deepEqual(c.piece.pixels,suppliedClay(c.target,1));
 });
 test('first valid submission ends teaching even on failure, without completing an order',()=>{
  const c=new SculptureChallenge();prepareTutorial(c);assert.equal(c.tutorial.step,'kiln');
@@ -73,7 +77,7 @@ test('three minimum passes fund a decal without efficiency or kiln bonuses',()=>
   for(let fraction=.05;fraction<.8;fraction+=.01){const counts=[0,0,0];c.piece.pixels=c.target.map(v=>v&&++counts[v]<=total[v]*fraction?3-v:v);const score=compareSculpture(c.piece.pixels,c.target).score;if(score>=80&&score<90)break;}
   c.advanceEfficiency(300001);c.fire();c.tick(12);assert.equal(c.submit().earned,140);
  }
- assert.equal(c.money,420);assert.equal(c.orders.length,0);assert.equal(c.buyDecal(),true);assert.equal(c.money,20);
+ assert.equal(c.money,420);assert.equal(c.orders.length,0);assert.equal(c.buyDecal(),true);assert.equal(c.money,420-V12.signTiers[0].price);
 });
 test('manual carousel selection wraps and cancels an in-progress fade',()=>{
  const c=new HeroPlayback(4);c.tick(5.1);c.show(-1);assert.equal(c.index,3);assert.equal(c.opacity,1);assert.equal(c.fade,null);

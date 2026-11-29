@@ -4,9 +4,71 @@ import {createRenderer} from './platform/renderer.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {createKilnModel} from './kiln-view.js';
 import {disposeSceneTree} from './scene-environment.js';
+import {decalCanvas} from './decals.js';
+import {PALETTE, THUMB_SIZE} from './sculpture.js';
+import {V12} from './assets/data/v12.js';
 
-export function createWorkbenchModel({id,level=1}){
+// 展示柜：1.30 × 0.52 × 1.92 m 的木质三层柜，正面朝 +Z，底面贴地。
+// 每层 3 格；摆进来的作品用它的 28×28 缩略图做成一枚小瓷牌立在格子里。
+// 题签解锁的纹样装扮贴在背板上，默认关——玩家在面板里自己挑。
+const CABINET={w:1.3,d:.52,h:1.92,board:.032,shelfY:[.16,.72,1.28],colX:[-.42,0,.42]};
+function plaqueTexture(thumb){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=THUMB_SIZE;
+ const ctx=canvas.getContext('2d');
+ for(let y=0;y<THUMB_SIZE;y++)for(let x=0;x<THUMB_SIZE;x++){
+  const v=thumb[y*THUMB_SIZE+x];if(!v)continue;ctx.fillStyle=PALETTE[v]||'#f2efe5';ctx.fillRect(x,y,1,1);
+ }
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.magFilter=THREE.NearestFilter;
+ return texture;
+}
+export function createCabinetModel({level=V12.cabinet.baseLevel,scene=0}={}){ const group=new THREE.Group();group.name='workbench-cabinet';
+ const wood=new THREE.MeshStandardMaterial({color:0x33210f,roughness:.55});
+ const inner=new THREE.MeshStandardMaterial({color:0x9e8d7a,roughness:.7});
+ const put=(w,h,d,x,y,z,material)=>{const m=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,2,.006),material);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;group.add(m);return m;};
+ const {w,d,h,board,shelfY,colX}=CABINET;
+ put(w,.14,d*1.04,0,.07,0,wood);                                   // 底座
+ for(const s of [-1,1])put(board,h-.14,d,s*(w/2-board/2),h/2,0,wood); // 两侧板
+ put(w+.08,board,d+.06,0,h-board/2,0,wood);                        // 顶冠
+ for(const y of shelfY)put(w-board*2,.022,d-.05,0,y,0,inner);      // 三层板
+ for(const s of [-1,1])put(.018,shelfY[2]-shelfY[0],d-.07,s*w/6,1.02,0,inner); // 两块立隔板
+ const back=put(w-board*2,h-.34,.012,0,h/2,-(d/2-.03),inner.clone());           // 背板（装扮换它的贴图）
+ const anchors=shelfY.flatMap(y=>colX.map(x=>({x,y:y+.024,z:-.03})));
+ const plaques=[];let plaqueKey=null,skinOn=null,skinScene=-1,skinTexture=null;
+ function rebuild(slots){
+  const key=slots.map(p=>p?`${p.scene}:${p.level}`:'').join('|');
+  if(key===plaqueKey)return;plaqueKey=key;
+  for(const m of plaques){group.remove(m);m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}
+  plaques.length=0;
+  slots.forEach((piece,i)=>{
+   if(!piece?.thumb||!anchors[i])return;
+   const {x,y,z}=anchors[i];
+   const face=new THREE.Mesh(new THREE.PlaneGeometry(.19,.19),new THREE.MeshBasicMaterial({map:plaqueTexture(piece.thumb),transparent:true}));
+   face.position.set(x,y+.1,z+.09);face.castShadow=false;group.add(face);plaques.push(face);
+   const stand=new THREE.Mesh(new RoundedBoxGeometry(.22,.018,.1,2,.006),inner);
+   stand.position.set(x,y+.01,z+.05);stand.castShadow=stand.receiveShadow=true;group.add(stand);plaques.push(stand);
+  });
+ }
+ function update(dt,{level:current=level,slots=[],skin=false,scene:currentScene=scene}={}){
+  const open=Math.max(V12.cabinet.baseLevel,Math.min(V12.cabinet.tiers,current))*V12.cabinet.slotsPerTier;
+  rebuild(slots.slice(0,open));
+  if(skinOn!==!!skin||(skin&&skinScene!==currentScene)){
+   skinOn=!!skin;skinScene=currentScene;
+   if(skinOn){
+    skinTexture?.dispose();
+    skinTexture=new THREE.CanvasTexture(decalCanvas(currentScene));skinTexture.colorSpace=THREE.SRGBColorSpace;
+    back.material.map=skinTexture;back.material.color.set(0xffffff);
+   }else{back.material.map=null;back.material.color.set(0x9e8d7a);}
+   back.material.needsUpdate=true;
+  }
+  group.userData.level=current;
+ }
+ update(0,{level,scene});
+ return {group,update,dispose(){skinTexture?.dispose();plaques.forEach(m=>{m.geometry.dispose();m.material.map?.dispose();m.material.dispose();});disposeSceneTree(group);}};
+}
+
+export function createWorkbenchModel({id,level=1,scene=0}){
  if(id==='kiln')return createKilnModel();
+ if(id==='cabinet')return createCabinetModel({level,scene});
  const group=new THREE.Group();group.name=`workbench-${id}`;
  const rounded=new RoundedBoxGeometry(1,1,1,2,.055),materials=new Map();
  const mat=color=>{if(!materials.has(color))materials.set(color,new THREE.MeshStandardMaterial({color,roughness:.75,metalness:color===0xc3a15e?.3:0}));return materials.get(color);};

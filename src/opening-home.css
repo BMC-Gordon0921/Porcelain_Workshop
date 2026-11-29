@@ -41,3 +41,9 @@
 .changelog-sections h3{font-size:13px;letter-spacing:1px;margin:14px 0 6px;color:#a37850}
 .changelog-sections ul{margin:0;padding-left:18px}
 .changelog-sections li{font-size:13px;line-height:1.7}
+/* 「作者说」吸顶：滚到任何位置都停在阅读区顶部，用底色挡住下面的版本条目 */
+.changelog-pin{position:sticky;top:-2px;z-index:2;margin:0 0 10px;padding:10px 12px 6px;border-radius:10px;
+ background:linear-gradient(#f6efe2,#f6efe2 88%,rgba(246,239,226,0));box-shadow:0 6px 10px -10px rgba(60,40,20,.45)}
+.changelog-pin h3{margin:0 0 4px;color:#8a5a2b}
+.changelog-pin li{color:#4a3a2a}
+@media(prefers-reduced-motion:reduce){.changelog-pin{box-shadow:none}}

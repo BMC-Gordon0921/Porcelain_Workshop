@@ -1,9 +1,35 @@
-.carousel-controls{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:14px;padding:6px 12px;border:1px solid #d6cfba;border-radius:30px;background:#fcf8efed;box-shadow:0 4px 18px #4d554018}
-.carousel-controls button{display:grid;place-items:center;min-width:40px;height:40px;border:0;border-radius:50%;background:transparent;color:#48645c;font-size:26px;cursor:pointer}
-.carousel-controls button:hover{background:#e5e7d9}.carousel-controls button:focus-visible{outline:2px solid #ad8546;outline-offset:2px}
-.carousel-dots{display:flex;gap:2px}.carousel-dots button{font-size:13px;min-width:34px;height:34px}.carousel-dots button[aria-pressed=true]{background:#416052;color:#fff8e7}
-.hero-carousel .hero-caption{bottom:64px}.hero-carousel .hero-hint{top:2%}
+/* 轮播指示区：12 个小圆点一行排开，窄屏横向滚动；数字只出现在计数器里 */
+.carousel-controls{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:2px;max-width:calc(100% - 12px);padding:3px 6px;border:1px solid var(--xz-line,#d6cfba);border-radius:999px;background:#fcf8efed;color:var(--xz-cui,#416052);box-shadow:0 4px 18px #4d554018;backdrop-filter:blur(6px)}
+.carousel-controls .terra-arrow{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer}
+.carousel-controls .terra-arrow:hover{background:#e5e7d9}
+.carousel-controls .terra-arrow:focus-visible{outline:2px solid var(--xz-jin,#ad8546);outline-offset:2px}
+.carousel-dots{display:flex;flex:0 1 auto;align-items:center;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-behavior:smooth;overscroll-behavior-x:contain}
+.carousel-dots::-webkit-scrollbar{display:none}
+.carousel-controls .terra-dot{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--xz-cui,#416052);cursor:pointer}
+.terra-dot::before{content:'';position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-4.25px 0 0 -4.25px;border:1.5px solid currentColor;border-radius:50%;background:transparent;transition:transform 240ms var(--xz-ease-out,ease),background-color 240ms var(--xz-ease-out,ease)}
+.terra-dot:hover::before{background:currentColor;transform:scale(1.15)}
+.terra-dot.is-active::before,.terra-dot[aria-current=true]::before{background:currentColor;transform:scale(1.25)}
+.terra-dot:focus-visible{outline:2px solid var(--xz-jin,#ad8546);outline-offset:-4px}
+.terra-counter{flex:none;padding:0 8px 0 4px;font-size:11px;letter-spacing:.08em;line-height:1;color:var(--xz-ink-3,#8b8574);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* 首页文物文案：名字在前，归属地图用小 chip，朝代/馆藏小字，简介保留（悬停/聚焦/触屏展开） */
+.hero-carousel .hero-caption{display:block;z-index:3;bottom:64px;width:min(94%,460px);max-width:none;padding:11px 15px 12px}
+.hero-carousel .hero-caption .hero-name{margin:0;font-family:var(--xz-font-display,inherit);font-size:18px;font-weight:600;line-height:1.3;letter-spacing:.02em;color:var(--xz-ink,#2f4757)}
+.hero-carousel .hero-caption .hero-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:5px 0 0}
+.hero-carousel .hero-caption .hero-meta small{display:inline;margin:0;font-size:12px;line-height:1.5;letter-spacing:.04em;color:var(--xz-ink-3,#8b8574)}
+.hero-carousel .hero-caption .terra-chip{display:inline-block;padding:2px 8px;border:1px solid var(--xz-line,#e3ddc9);border-radius:999px;background:#f3eddc;color:var(--xz-cui,#5b7343);font-size:11px;line-height:1.5;letter-spacing:.06em;white-space:nowrap}
+.hero-carousel .hero-caption .hero-blurb{display:-webkit-box;margin:7px 0 0;overflow:hidden;font-size:12px;line-height:1.65;color:var(--xz-ink-2,#6f7568);-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3}
+.hero-carousel .hero-skeleton{position:absolute;left:0;top:0;width:100%;height:calc(100% - 148px);z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 58%,#f4ecd8 0%,#ebe2cb 58%,#ebe2cb00 78%);opacity:1;transition:opacity 240ms var(--xz-ease-out,ease) 120ms}
+.hero-carousel.is-ready .hero-skeleton{opacity:0;transition-delay:0s}
+.hero-carousel .hero-fallback{position:absolute;left:50%;top:50%;z-index:3;display:flex;flex-direction:column;align-items:center;gap:6px;width:min(86%,320px);padding:14px 18px;border:1px solid var(--xz-line,#e3ddc9);border-radius:12px;background:#fcf8efed;text-align:center;box-shadow:0 12px 34px #4d55401c;transform:translate(-50%,-50%)}
+.hero-carousel .hero-fallback[hidden]{display:none}
+.hero-carousel .hero-fallback span{font-size:13px;color:var(--xz-zhu,#a4442e)}
+.hero-carousel .hero-fallback small{font-size:11px;line-height:1.5;color:var(--xz-ink-3,#8b8574);word-break:break-all}
+.hero-carousel .hero-fallback button{min-height:44px;padding:0 16px;border:1px solid var(--xz-line,#d6cfba);border-radius:999px;background:var(--xz-paper-0,#fff);color:var(--xz-cui,#416052);font-size:13px;cursor:pointer}
+.hero-carousel .hero-fallback button:focus-visible{outline:2px solid var(--xz-jin,#ad8546);outline-offset:2px}
+.hero-carousel .hero-hint{top:2%}
 .hero-carousel .hero-canvas{bottom:auto;height:calc(100% - 148px)}
+.hero-carousel .hero-image{object-fit:contain;cursor:default;touch-action:pan-y}
 .opening-sound{flex-shrink:0;margin-left:auto;width:38px;height:38px;padding:8px}.opening-sound svg{width:22px;height:22px}
 .scene-carousel{position:relative;width:100%;height:clamp(330px,58vh,660px);border-radius:18px;background:radial-gradient(ellipse at center,#faf7e8,#e3e6d7);border:1px solid #d8d4bc;overflow:hidden}
 .scene-carousel canvas{display:block;width:100%;height:calc(100% - 60px);cursor:grab;touch-action:none;outline-offset:-4px}
@@ -12,7 +38,7 @@
 .opening-screen[data-opening-stage=map] .opening-layout{grid-template-columns:minmax(260px,.8fr) minmax(0,1.5fr)}
 .preset-gallery{grid-template-columns:repeat(3,minmax(0,1fr))}
 .practice-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-@media(max-width:760px){.prologue-porcelain{height:340px}.hero-carousel .hero-caption{bottom:58px}.carousel-controls{gap:7px;padding:4px 8px}.carousel-controls button{min-width:36px;height:36px}.carousel-dots button{min-width:30px;height:30px}.scene-carousel{height:360px}.opening-screen[data-opening-stage=map] .opening-layout{display:flex;flex-direction:column;gap:20px}.opening-scene-section{order:-1}.opening-header{gap:10px}.opening-sound{margin-left:0}}
+@media(max-width:760px){.prologue-porcelain{height:340px}.hero-carousel .hero-caption{bottom:58px;padding:9px 12px 10px}.hero-carousel .hero-caption .hero-name{font-size:16px}.carousel-controls{gap:0;padding:2px 4px}.carousel-controls .terra-arrow{flex-basis:44px;width:44px;height:44px}.terra-counter{padding:0 6px 0 2px;font-size:10px}.scene-carousel{height:360px}.opening-screen[data-opening-stage=map] .opening-layout{display:flex;flex-direction:column;gap:20px}.opening-scene-section{order:-1}.opening-header{gap:10px}.opening-sound{margin-left:0}}
 html[lang=en] .opening-copy>h1{font-size:clamp(32px,3.2vw,48px);overflow-wrap:normal;letter-spacing:0}
 html[lang=en] .opening-copy>h1>span{display:inline-block}
-@media(prefers-reduced-motion:reduce){.scene-carousel canvas,.hero-carousel canvas{transition:none}}
+@media(prefers-reduced-motion:reduce){.carousel-dots{scroll-behavior:auto}.terra-dot::before,.hero-carousel .hero-skeleton,.hero-carousel .hero-caption{transition:none}.scene-carousel canvas,.hero-carousel canvas{transition:none}}

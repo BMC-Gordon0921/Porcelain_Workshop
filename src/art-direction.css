@@ -381,6 +381,7 @@ kbd{background:var(--xz-paper-0);border:1px solid var(--xz-line);border-bottom-w
 [data-panel="kiln"] .kiln-legend>.grade-good{background-color:color-mix(in srgb,var(--xz-flame-good) 46%,var(--xz-paper-0));color:color-mix(in srgb,var(--xz-flame-good) 70%,var(--xz-ink))}
 [data-panel="kiln"] .kiln-legend>.grade-plain{background-color:color-mix(in srgb,var(--xz-flame-plain) 60%,var(--xz-paper-0));color:var(--xz-ink-2)}
 .kiln-times b{font-variant-numeric:tabular-nums;color:var(--xz-ink);min-width:44px;text-align:right}
+.kiln-note{font-size:var(--xz-fs-xs);line-height:1.7;color:var(--xz-ink-3);margin:0}
 .kiln-caption{font-size:var(--xz-fs-sm);color:var(--xz-ink-3);line-height:1.7}
 .kiln-verdict{font-size:var(--xz-fs-sm);color:var(--xz-ink-2);padding:6px 10px;border-radius:var(--xz-r-sm);background:var(--xz-paper-2)}
 
@@ -456,6 +457,98 @@ kbd{background:var(--xz-paper-0);border:1px solid var(--xz-line);border-bottom-w
 .atlas-place-details{background-color:var(--xz-paper-0);background-image:var(--xz-grain);background-blend-mode:multiply;
  border:1px solid var(--xz-line);border-radius:var(--xz-r-md);padding:14px;box-shadow:var(--xz-shadow-1);font-size:var(--xz-fs-sm);line-height:1.8}
 .atlas-passport{display:flex;gap:10px;flex-wrap:wrap}
+/* v1.2 导览牌、题签档位、展示柜 */
+.atlas-guide{display:grid;gap:3px;margin:10px 0;padding:10px 12px;border-left:3px solid var(--xz-zhu);background:var(--xz-paper-1);border-radius:0 var(--xz-r-sm) var(--xz-r-sm) 0}
+.atlas-guide small{font-family:var(--xz-font-display);font-size:var(--xz-fs-xs);letter-spacing:.14em;color:var(--xz-ink-3)}
+.atlas-guide b{font-size:var(--xz-fs-sm);line-height:1.7;color:var(--xz-ink)}
+.atlas-guide span{font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.atlas-motif{font-size:var(--xz-fs-xs);color:var(--xz-ink-3);letter-spacing:.1em}
+.sign-tiers{display:grid;gap:8px;margin:12px 0}
+.sign-tier{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-0);color:var(--xz-ink);font-family:var(--xz-font-display);cursor:pointer}
+.sign-tier b{font-size:var(--xz-fs-body)}
+.sign-tier span{font-size:var(--xz-fs-sm);color:var(--xz-zhu);grid-column:2;grid-row:1}
+.sign-tier small{font-size:var(--xz-fs-xs);color:var(--xz-ink-3);grid-column:1/-1}
+.sign-tier.owned{border-color:var(--xz-zhu);box-shadow:inset 0 0 0 2px var(--xz-paper-0),inset 0 0 0 3px var(--xz-zhu)}
+.sign-tier:hover:not(:disabled){border-color:var(--xz-zhu)}
+.sign-tier[aria-pressed="true"]{border-color:var(--xz-zhu);background:color-mix(in srgb,var(--xz-zhu) 8%,var(--xz-paper-0))}
+.sign-tier[aria-pressed="true"] b{color:var(--xz-zhu)}
+.showcase-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.showcase-scene{border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);padding:10px 12px;background:var(--xz-paper-0)}
+.showcase-scene h3{font-size:var(--xz-fs-h3)}
+.showcase-scene p{font-size:var(--xz-fs-xs);color:var(--xz-ink-3);margin:2px 0 8px}
+.showcase-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.showcase-slots figure{margin:0;display:grid;gap:4px;justify-items:center}
+.showcase-slots img{width:100%;height:auto;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-1)}
+.showcase-slots figcaption{font-size:var(--xz-fs-xs);color:var(--xz-ink-3);text-align:center}
+.showcase-slots .empty{aspect-ratio:1;display:grid;place-items:center;border:1px dashed var(--xz-line);border-radius:var(--xz-r-sm);color:var(--xz-ink-3);font-size:var(--xz-fs-xs)}
+/* 通用小胶囊：区域名、归属地、状态标签。首页轮播在 carousel.css 里有局部覆盖。 */
+.terra-chip{display:inline-block;padding:2px 8px;border:1px solid var(--xz-line);border-radius:999px;background:var(--xz-paper-1);color:var(--xz-ink-3);font-size:var(--xz-fs-xs);line-height:1.5;letter-spacing:.06em;white-space:nowrap}
+/* 图鉴（v1.2.1）：四站抽屉 → 卡片墙 → 展示卡 → 详情页。真品图都是透明底 WebP，垫纸色即可。 */
+.atlas-drawers{display:grid;gap:10px}
+.task-header>.eyebrow:empty{display:none}
+.atlas-drawer{border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-0)}
+.atlas-drawer>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between;padding:10px 12px;min-height:44px}
+.atlas-drawer-name{font-family:var(--xz-font-display);font-size:var(--xz-fs-sm);color:var(--xz-ink)}
+.atlas-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;padding:0 12px 12px}
+.atlas-card{position:relative;display:grid;gap:4px;justify-items:center;padding:10px 8px;min-height:44px;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-1);color:var(--xz-ink);cursor:pointer;text-align:center}
+.atlas-card:hover,.atlas-card:focus-visible{border-color:var(--xz-zhu)}
+.atlas-card-art{width:100%;height:88px;object-fit:contain}
+.atlas-card b{font-size:var(--xz-fs-sm);font-weight:600;line-height:1.4}
+.atlas-card.locked{opacity:.55}
+.atlas-card.locked .atlas-card-art{filter:grayscale(1) contrast(.7)}
+.atlas-card-lock{position:absolute;top:6px;right:8px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3);background:var(--xz-paper-2);border-radius:999px;padding:1px 7px}
+.atlas-back{align-self:flex-start;margin-bottom:6px;min-height:44px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-0);color:var(--xz-ink-2);font-size:var(--xz-fs-sm);padding:0 12px;cursor:pointer}
+.atlas-showcase{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+.atlas-showcase-art{margin:0;display:grid;place-items:center;background:var(--xz-paper-1);border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);padding:12px}
+.atlas-showcase-art img{width:100%;max-height:340px;object-fit:contain}
+.atlas-showcase-art{position:relative}
+.atlas-showcase-canvas{display:block;width:100%;height:280px;touch-action:none;cursor:grab}
+.atlas-showcase-canvas:active{cursor:grabbing}
+.atlas-view-hint{position:absolute;right:14px;bottom:10px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3);pointer-events:none}
+.atlas-showcase-info{display:grid;gap:6px;justify-items:start}
+.atlas-showcase-info h3{font-size:var(--xz-fs-h3);color:var(--xz-ink)}
+.atlas-showcase-info>small,.atlas-read-meta{font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.atlas-mine{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px;padding:8px 10px;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-1)}
+.atlas-mine figure{margin:0}
+.atlas-mine img{width:56px;height:56px;image-rendering:pixelated;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-0)}
+.atlas-mine dl{display:flex;gap:12px;margin:0}
+.atlas-mine dl div{display:grid;gap:2px}
+.atlas-mine dt{font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.atlas-mine dd{margin:0;font-size:var(--xz-fs-sm);color:var(--xz-ink);font-variant-numeric:tabular-nums}
+.atlas-read-entry{margin-top:8px}
+.atlas-mine-blurb{margin:0;font-size:var(--xz-fs-xs);line-height:1.7;color:var(--xz-ink-2)}
+.atlas-read{display:grid;gap:8px;max-width:760px}
+.atlas-read figure{margin:0;position:relative;display:grid;place-items:center;background:var(--xz-paper-1);border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);padding:14px}
+.atlas-read figure img{width:100%;max-height:240px;object-fit:contain}
+.atlas-read-canvas{display:block;width:100%;height:280px;touch-action:none;cursor:grab;border-radius:var(--xz-r-sm)}
+.atlas-read-canvas:active{cursor:grabbing}
+.atlas-read h3{font-size:var(--xz-fs-h3);color:var(--xz-ink)}
+.atlas-read-summary{font-size:var(--xz-fs-sm);line-height:1.8;color:var(--xz-ink-2);margin:0}
+.atlas-note{margin:0 0 10px;font-size:var(--xz-fs-xs);line-height:1.7;color:var(--xz-ink-3)}
+.atlas-read-sources{display:grid;gap:4px;border-top:1px solid var(--xz-line);padding-top:8px}
+.atlas-read-sources b{font-size:var(--xz-fs-sm);color:var(--xz-ink)}
+.atlas-read-sources ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.atlas-read-sources li{font-size:var(--xz-fs-xs);color:var(--xz-ink-2);line-height:1.7}
+.atlas-read-sources a{color:var(--xz-zhu)}
+.atlas-read-sources small{color:var(--xz-ink-3)}
+.atlas-term{margin-top:8px;padding:8px 10px;border-left:3px solid var(--xz-zhu);background:var(--xz-paper-1)}
+.atlas-term b{font-size:var(--xz-fs-sm);color:var(--xz-ink)}
+.atlas-term p{font-size:var(--xz-fs-sm);line-height:1.7;color:var(--xz-ink-2);margin:4px 0 0}
+/* v1.2 新控件：实时形状分、窑变面板与结果、升级面板的三级价目、鼠标新手入口 */
+.shape-readout{display:inline-flex;align-items:baseline;gap:6px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.shape-readout b{font-family:var(--xz-font-display);font-size:var(--xz-fs-sm);color:var(--xz-ink-2)}
+.shape-readout.near b{color:var(--xz-zhu)}
+.kiln-refire{display:grid;gap:8px;padding:10px 12px;border:1px dashed var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-1)}
+.kiln-refire label{display:grid;gap:4px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.kiln-refire select{min-height:38px;padding:4px 8px;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-0);color:var(--xz-ink);font:inherit}
+.kiln-refire small{font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.kiln-variant{margin-top:6px;padding:6px 10px;border-left:3px solid var(--xz-zhu);font-size:var(--xz-fs-sm);color:var(--xz-ink-2)}
+.kiln-variant.failed{border-left-color:var(--xz-line);color:var(--xz-ink-3)}
+.tier-prices{display:block;margin-top:2px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.coach-begin{margin-top:8px;width:100%}
+.reward-banner{display:flex;align-items:center;gap:10px;margin:10px 0;padding:10px 12px;border:1px solid var(--xz-zhu);border-radius:var(--xz-r-sm);background:var(--xz-paper-1)}
+.reward-banner b{font-size:var(--xz-fs-sm);color:var(--xz-zhu)}
+.reward-banner span{font-size:var(--xz-fs-sm);color:var(--xz-ink-2)}
 .atlas-sticker{min-width:72px;min-height:72px;border-radius:999px;border:1px dashed var(--xz-line);display:grid;place-items:center;
  font-family:var(--xz-font-display);font-size:var(--xz-fs-xs);letter-spacing:.16em;color:var(--xz-ink-3);background:var(--xz-paper-0)}
 .atlas-replay,.map-image-retry,.city-map-image{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
@@ -723,8 +816,13 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 [data-panel="editor"] .editor-tools .brush-row{min-height:40px}
 [data-panel="editor"] .editor-tools .editor-assists{margin:0;display:flex;flex-wrap:wrap;gap:0 8px;font-size:var(--xz-fs-xs);color:var(--xz-ink-2)}
 [data-panel="editor"] .editor-tools .editor-assists label{white-space:nowrap}
-/* 色名与「选择颜色」标题在紧凑栏里省掉：选中色块自带描边，aria-label 与 title 仍保留 */
-[data-panel="editor"] .editor-tools .palette-label,[data-panel="editor"] .editor-tools .color-name{display:none}
+/* 「选择颜色」标题省掉（色块自带描边），但色名要留着：玩家得看得见自己拿的是哪一号材料 */
+[data-panel="editor"] .editor-tools .palette-label{display:none}
+[data-panel="editor"] .editor-tools .color-name{font-size:var(--xz-fs-xs);color:var(--xz-ink-2);margin:0 0 0 2px}
+[data-panel="editor"] .editor-tools .paint-colors{display:flex;flex-wrap:wrap;gap:6px}
+[data-panel="editor"] .editor-tools .paint-color{width:30px;height:30px;padding:3px;border-radius:50%;border:1px solid transparent;background:transparent;cursor:pointer}
+[data-panel="editor"] .editor-tools .paint-color span{display:block;width:100%;height:100%;border-radius:50%;background:var(--paint);border:1px solid color-mix(in srgb,var(--xz-ink) 24%,transparent)}
+[data-panel="editor"] .editor-tools .paint-color:focus-visible{outline:2px solid var(--xz-jin);outline-offset:3px}
 [data-panel="editor"] .editor-tools .editor-assists input{accent-color:var(--xz-station)}
 @media(max-width:760px){
  [data-panel="editor"] .editor-reference{max-height:none}

@@ -1,5 +1,6 @@
 import {canvasPoint,containedCanvasPoint} from './platform/canvas-metrics.js';
 import {SIZE,PALETTE,clayEdge} from './sculpture.js';
+import {V12} from './assets/data/v12.js';
 // 画布上的颜色一律从 art-direction.css 的令牌读取，避免在 JS 里再抄一份调色板。
 let toneCache=null;
 function tones(){
@@ -20,8 +21,8 @@ function outsideScrim(target){
 }
 // 每帧都新建 canvas + ImageData 会在慢速拖动时掉帧，两个槽位复用（0=彩色层，1=投影层）。
 let scratch=null;const scratchSlots=()=>scratch||(scratch=[0,1].map(()=>{const c=document.createElement('canvas');c.width=c.height=SIZE;return {c,img:c.getContext('2d').createImageData(SIZE,SIZE)};}));
-function layer(pixels,flatColor,slot=0){const {c,img}=scratchSlots()[slot],ctx=c.getContext('2d');img.data.fill(0);for(let i=0;i<pixels.length;i++){if(!pixels[i])continue;const color=flatColor||PALETTE[pixels[i]],n=parseInt(color.slice(1),16);img.data[i*4]=n>>16;img.data[i*4+1]=(n>>8)&255;img.data[i*4+2]=n&255;img.data[i*4+3]=255;}ctx.putImageData(img,0,0);return c;}
-export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,line=null,background=true,view=null}={}){
+function layer(pixels,flatColor,slot=0,colors=null){const {c,img}=scratchSlots()[slot],ctx=c.getContext('2d');img.data.fill(0);for(let i=0;i<pixels.length;i++){if(!pixels[i])continue;const color=flatColor||(colors?colors[pixels[i]]:PALETTE[pixels[i]]);if(!color)continue;const n=parseInt(color.slice(1),16);img.data[i*4]=n>>16;img.data[i*4+1]=(n>>8)&255;img.data[i*4+2]=n&255;img.data[i*4+3]=255;}ctx.putImageData(img,0,0);return c;}
+export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,line=null,background=true,view=null,colors=null}={}){
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
  const t=tones();
  // 放大镜式视野：先把绘制坐标缩放/平移到视口，后面所有绘制仍按「整张画布 = 112 模型px」写。
@@ -31,7 +32,7 @@ export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,
  if(background){const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,t.board0);bg.addColorStop(1,t.board1);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);}
  if(grid){ctx.strokeStyle='#aa977315';ctx.lineWidth=1;for(let i=0;i<=16;i++){const p=i*w/16;ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,h);ctx.moveTo(0,p);ctx.lineTo(w,p);ctx.stroke();}}
  ctx.imageSmoothingEnabled=false;
- const depth=layer(pixels,t.ink,1);ctx.save();ctx.globalAlpha=.3;ctx.shadowColor=t.ink;ctx.shadowBlur=w*.03;ctx.shadowOffsetY=w*.018;ctx.drawImage(depth,w*.009,w*.013,w,h);ctx.restore();ctx.drawImage(layer(pixels,null,0),0,0,w,h);
+ const depth=layer(pixels,t.ink,1);ctx.save();ctx.globalAlpha=.3;ctx.shadowColor=t.ink;ctx.shadowBlur=w*.03;ctx.shadowOffsetY=w*.018;ctx.drawImage(depth,w*.009,w*.013,w,h);ctx.restore();ctx.drawImage(layer(pixels,null,0,colors),0,0,w,h);
  if(target){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(outsideScrim(target),0,0,w,h);ctx.restore();}
  if(target){
   const sx=w/SIZE,sy=h/SIZE;
@@ -61,9 +62,10 @@ export function loupeSample(x,y,w,h){
  const size=Math.min(w,h)/3;
  return {size,left:x-size/2,top:y-size/2};
 }
-export function attachEditor(canvas,challenge,{mode='cut',loupe=null,zoomChip=null,onChange=()=>{},onFinish=()=>{},onHint=()=>{},canInteract=()=>true}={}){
- const tool=mode;let color=2,radius=mode==='push'?18:mode==='paint'?5:4,dragging=false,last=null,origin=null,strokeBase=null,cursor=null,grab=null,pointerId=null,touchStroke=false,panning=null,rafId=0,target=null,eased=null;
- const options={guides:tool!=='paint',symmetric:true,protect:false,line:false,mirror:false};
+export function attachEditor(canvas,challenge,{mode='cut',defaultColor=2,loupe=null,zoomChip=null,onChange=()=>{},onFinish=()=>{},onHint=()=>{},canInteract=()=>true,defaults={}}={}){
+ const tool=mode;let color=Number.isFinite(defaultColor)?defaultColor:2,radius=mode==='push'?V12.handRadius.default:mode==='paint'?5:4,dragging=false,last=null,origin=null,strokeBase=null,cursor=null,grab=null,pointerId=null,touchStroke=false,panning=null,rafId=0,target=null,eased=null;
+ // 参考线默认开：没有参考轮廓时上色只能凭记忆，E028 的上色分就是这样掉下去的。
+ const options={guides:true,symmetric:true,protect:false,line:false,mirror:false,...defaults};
  // 视野：z 是放大倍率，(x,y) 是视口左上角在模型坐标（0–112）里的位置。滚轮放大、右键平移。
  const view={z:1,x:0,y:0},ZOOM_MAX=3;
  const clampView=()=>{const span=SIZE-SIZE/view.z;view.x=Math.max(0,Math.min(span,view.x));view.y=Math.max(0,Math.min(span,view.y));};

@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {SculptureChallenge, compareSculpture} from '../src/sculpture.js';
 import {rewardForScore, SCENES} from '../src/campaign.js';
+import {V12} from '../src/assets/data/v12.js';
 const shape=c=>{c.startStation('wheel');c.beginStroke();c.stroke(8,40,24,40,18,'push',2);c.finishStroke();};
 const paint=c=>{c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',2);c.finishStroke();};
 const pass=c=>{c.collectClay();shape(c);paint(c);c.piece.pixels=c.target.slice();c.fire();c.tick(60);return c.submit();};
@@ -18,16 +19,23 @@ test('60–79% submissions pay without unlocking the next level or paying twice'
  const score=compareSculpture(c.piece.pixels,c.target).score;assert.ok(score>=60&&score<80,score);
  c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,false);assert.equal(r.earned,rewardForScore(score));assert.equal(c.money,r.earned);assert.equal(c.level,0);assert.equal(c.attempt,2);assert.equal(c.hasClay,false);assert.equal(c.submit().earned,0);assert.equal(c.money,r.earned);
 });
-test('the shop requires three passes and exactly 400 coins suffices',()=>{
- const c=new SculptureChallenge({tutorial:false});c.money=400;assert.equal(c.buyDecal(),false);assert.equal(c.money,400);
- passThree(c);c.money=399;assert.equal(c.buyDecal(),false);assert.equal(c.money,399);
- c.money=400;assert.equal(c.canPurchase,true);assert.equal(c.buyDecal(),true);assert.equal(c.money,0);assert.equal(c.phase,'decal');assert.equal(c.buyDecal(),false);assert.equal(c.money,0);
+test('the sign shop requires three passes and one tier price suffices',()=>{
+ const price=V12.signTiers[0].price;
+ const c=new SculptureChallenge({tutorial:false});c.money=price;assert.equal(c.buyDecal(),false);assert.equal(c.money,price);
+ passThree(c);c.money=price-1;assert.equal(c.buyDecal(),false);assert.equal(c.money,price-1);
+ c.money=price;assert.equal(c.canPurchase,true);assert.equal(c.buyDecal(1),true);assert.equal(c.money,0);assert.equal(c.phase,'decal');assert.equal(c.signTier(),1);assert.equal(c.buyDecal(),false);assert.equal(c.money,0);
  assert.equal(c.nextScene(),false);assert.equal(c.startStation('paint'),false);
 });
-test('only applying the purchased decal creates a bowl; scene changes require it',()=>{
- const c=new SculptureChallenge({tutorial:false});assert.equal(c.applyDecal(),false);assert.equal(c.nextScene(),false);passThree(c);assert.equal(c.applyDecal(),false);
+test('a dearer sign tier costs more and carries a bigger offline multiplier',()=>{
+ const c=new SculptureChallenge({tutorial:false});passThree(c);c.money=1000;
+ assert.equal(c.buyDecal(3),true);assert.equal(c.money,1000-V12.signTiers[2].price);assert.equal(c.signTier(),3);
+ assert.equal(c.signMultiplier(),V12.signTiers[2].mult);assert.equal(c.buyDecal(1),false,'一站只能签一次');
+ assert.equal(c.applyDecal(),true);assert.equal(c.signMultiplier(),V12.signTiers[2].mult,'落签后倍率不变');
+});
+test('only applying the purchased sign creates a bowl; scene changes require it',()=>{
+ const c=new SculptureChallenge({tutorial:false});assert.equal(c.applyDecal(),false);assert.equal(c.nextScene(),false);passThree(c);const before=c.money;assert.equal(c.applyDecal(),false);
  c.buyDecal();assert.equal(c.collection.length,0);assert.equal(c.nextScene(),false);assert.equal(c.applyDecal(),true);assert.equal(c.applyDecal(),false);assert.equal(c.collection.length,1);assert.equal(c.collection[0].product,'青花瓷碗');assert.equal(c.phase,'crafted');
- assert.equal(c.nextScene(),true);assert.equal(c.scene,1);assert.equal(c.level,0);assert.equal(c.phase,'levels');assert.equal(c.scenePassed,0);assert.equal(c.money,140);assert.equal(c.nextScene(),false);assert.equal(c.hasClay,false);
+ assert.equal(c.nextScene(),true);assert.equal(c.scene,1);assert.equal(c.level,0);assert.equal(c.phase,'levels');assert.equal(c.scenePassed,0);assert.equal(c.money,before-V12.signTiers[0].price);assert.equal(c.nextScene(),false);assert.equal(c.hasClay,false);
 });
 test('all four scenes complete in reference order after 12 passes, four purchases and applications',()=>{
  let c=new SculptureChallenge({tutorial:false});
@@ -36,7 +44,7 @@ test('all four scenes complete in reference order after 12 passes, four purchase
   assert.equal(c.buyDecal(),true);c=restore(c);assert.equal(c.phase,'decal');assert.equal(c.applyDecal(),true);c=restore(c);assert.equal(c.collection.length,scene+1);
   assert.equal(c.nextScene(),true);c=restore(c);
  }
- assert.equal(c.completed,true);assert.equal(c.delivered,12);assert.equal(c.collection.length,4);assert.deepEqual(c.collection.map(x=>x.id),SCENES.map(x=>x.id));assert.equal(c.money,560);assert.equal(c.collectClay(),false);assert.equal(c.buyDecal(),false);assert.equal(c.applyDecal(),false);assert.equal(c.submit().earned,0);assert.equal(c.nextScene(),false);
+ assert.equal(c.completed,true);assert.equal(c.delivered,12);assert.equal(c.collection.length,4);assert.deepEqual(c.collection.map(x=>x.id),SCENES.map(x=>x.id));assert.equal(c.money,560+4*(400-V12.signTiers[0].price));assert.equal(c.collectClay(),false);assert.equal(c.buyDecal(),false);assert.equal(c.applyDecal(),false);assert.equal(c.submit().earned,0);assert.equal(c.nextScene(),false);
 });
 test('saved progress restores every phase including a paid but unapplied decal',()=>{
  let c=new SculptureChallenge({tutorial:false});pass(c);c.collectClay();c.piece.pixels[5000]=2;c=restore(c);assert.equal(c.level,1);assert.equal(c.hasClay,true);assert.equal(c.piece.pixels[5000],2);

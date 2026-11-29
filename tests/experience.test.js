@@ -1,18 +1,27 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge} from '../src/sculpture.js';
+import {SculptureChallenge,SIZE} from '../src/sculpture.js';
 import {WorkshopDemo,demoFrame} from '../src/workshop-demo.js';
 import {createWorkbenchModel} from '../src/workbench-model.js';
 const reload=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
 function pass(c){c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();assert.equal(c.fire(),true);c.tick(12);assert.equal(c.submit().passed,true);}
 const permutations=a=>a.length?a.flatMap((v,i)=>permutations(a.filter((_,j)=>i!==j)).map(rest=>[v,...rest])):[[]];
+test('worlds open on two atlas pages of the current world, never on the sign',()=>{
+ let c=new SculptureChallenge({tutorial:false});assert.equal(c.selectScene(0),true);
+ assert.equal(c.atlasPages(0),0);assert.equal(c.canSelectScene(1),false);assert.equal(c.canSelectScene(3),false);
+ pass(c);assert.equal(c.atlasPages(0),1);assert.equal(c.canSelectScene(1),false);
+ pass(c);assert.equal(c.atlasPages(0),2);assert.equal(c.canSelectScene(1),true);assert.equal(c.canSelectScene(3),true);
+ assert.equal(c.signTier(0),0);assert.equal(c.selectScene(1),true);assert.equal(c.scene,1);
+ assert.equal(c.canSelectScene(0),true);assert.equal(c.canSelectScene(3),false);assert.equal(c.selectScene(0),true);assert.equal(c.level,2);
+});
 test('all 24 orders of four scenes require three commissions and a paid, applied decal',()=>{
  for(const order of permutations([0,1,2,3])){
   let c=new SculptureChallenge({tutorial:false});assert.equal(c.selectScene(order[0]),true);assert.equal(c.firstScene,order[0]);
   for(const scene of order){
-   assert.equal(c.selectScene(scene),true);assert.equal(c.scene,scene);assert.equal(c.canSelectScene((scene+1)%4),false);
+   const next=(scene+1)%4;
+   assert.equal(c.selectScene(scene),true);assert.equal(c.scene,scene);assert.equal(c.canSelectScene(next),c.visited(next));
    for(let i=0;i<3;i++)pass(c);
-   assert.equal(c.canSelectScene((scene+1)%4),false);assert.equal(c.buyDecal(),true);assert.equal(c.canSelectScene((scene+1)%4),false);
+   assert.equal(c.canSelectScene(next),true);assert.equal(c.buyDecal(),true);assert.equal(c.signTier(scene)>0,true);
    assert.equal(c.applyDecal(),true);const money=c.money;assert.equal(c.applyDecal(),false);assert.equal(c.buyDecal(),false);assert.equal(c.money,money);c=reload(c);assert.equal(c.scene,scene);
   }
   assert.equal(c.completed,true);assert.equal(c.delivered,12);assert.equal(c.results.length,12);
@@ -30,7 +39,7 @@ test('revisited practice retains its clay, fire drift and efficiency without adv
 test('tutorial follows any first scene and restores each real editing checkpoint',()=>{
  for(let scene=0;scene<4;scene++){
   let c=new SculptureChallenge();c.selectScene(scene);c=reload(c);assert.equal(c.firstScene,scene);assert.equal(c.tutorial.step,'move');
-  c.advanceTutorial('move');c.collectClay();c.startStation('wheel');c.beginStroke();c.stroke(8,40,24,40,18,'push');c.finishStroke();c=reload(c);assert.equal(c.scene,scene);assert.equal(c.tutorial.step,'carve');assert.equal(c.stationAccess('paint').allowed,false);
+  c.advanceTutorial('move');c.collectClay();c.startStation('wheel');let x=0;while(!c.piece.pixels[40*SIZE+x])x++;c.beginStroke();c.stroke(x-1,40,x+15,40,34,'push');c.finishStroke();c=reload(c);assert.equal(c.scene,scene);assert.equal(c.tutorial.step,'carve');assert.equal(c.stationAccess('paint').allowed,false);
   c.collectClay();assert.equal(c.tutorial.step,'wheel');
  }
 });

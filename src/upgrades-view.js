@@ -13,8 +13,8 @@ export function createUpgradesView(host,{state,initial='clay',onUpgrade}){
   host.querySelector('[data-upgrade-balance]').textContent=state.money;
   host.querySelector('[data-preview-title]').textContent=bench.name+' · 外观与加成';
   host.querySelector('[data-current-effect]').textContent=`当前 Lv.${level} · ${bench.effects[level-1]}`;
-  host.querySelector('[data-next-effect]').textContent=level===3?'已满级':`下一级 Lv.${level+1} · ${bench.effects[level]} · ${UPGRADE_COSTS[level]} 币`;
-  cards.forEach(card=>{const key=card.dataset.workbench,l=state.stationLevel(key);card.classList.toggle('previewing',id===key);card.classList.toggle('selected',locked?.id===key);card.setAttribute('aria-pressed',String(locked?.id===key));card.querySelector('[data-level]').textContent=`Lv.${l} / 3`;card.querySelector('[data-effect]').textContent=WORKBENCHES[key].effects[l-1];const price=card.querySelector('[data-price]'),c=UPGRADE_COSTS[l];price.textContent=l>=3?'已满级':(c===undefined?'—':c+' 币升级');price.classList.toggle('affordable',l<3&&state.money>=(c??Infinity));});
+  host.querySelector('[data-next-effect]').innerHTML=`<span>${level===3?'已满级':`下一级 Lv.${level+1} · ${bench.effects[level]}`}</span><span class="tier-prices">${[1,2].map(t=>`Lv.${t+1} · ${UPGRADE_COSTS[t]} 币`).join(' / ')}</span>`;
+  cards.forEach(card=>{const key=card.dataset.workbench,l=state.stationLevel(key);card.classList.toggle('previewing',id===key);card.classList.toggle('selected',locked?.id===key);card.setAttribute('aria-pressed',String(locked?.id===key));card.querySelector('[data-level]').textContent=`Lv.${l} / 3`;card.querySelector('[data-effect]').textContent=WORKBENCHES[key].effects[l-1];const price=card.querySelector('[data-price]'),c=UPGRADE_COSTS[l];price.textContent=l>=3?'已满级':[1,2].filter(t=>t>=l).map(t=>UPGRADE_COSTS[t]+' 币').join(' / ');price.classList.toggle('affordable',l<3&&state.money>=(c??Infinity));});
   const cost=locked&&UPGRADE_COSTS[locked.level];
   button.disabled=!locked||!cost||state.money<cost||state.scene!==locked.scene||state.stationLevel(locked.id)!==locked.level;
   const selected=host.querySelector('[data-selection]');

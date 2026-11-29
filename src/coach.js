@@ -64,6 +64,7 @@ let card = null;
 let strip = null;
 let focusEl = null;
 let skipHandler = null;
+let beginHandler = null;
 
 function host() {
   if (card) return card;
@@ -83,14 +84,19 @@ function paintCard(step, touch) {
   el.hidden = false;
   document.body.classList.add('coach-on');
   el.dataset.step = step.id;
+  // 不用键盘的玩家：第一步不逼他按 WASD，给一个能点的开始入口。
+  const begin = step.id === 'move' && !touch ? '<button type="button" class="coach-begin primary-button">直接开始 · 去取泥台</button>' : '';
   el.innerHTML = '<div class="coach-top"><span class="coach-count">第 ' + String(step.index + 1).padStart(2, '0') + ' / ' + String(step.total).padStart(2, '0') + ' 步</span>'
     + '<span class="coach-place">' + step.place + '</span>'
     + '<button type="button" class="coach-skip">跳过教学</button></div>'
     + rail(step)
     + '<h3 class="coach-title">' + step.title + '</h3>'
     + '<p class="coach-copy">' + copyOf(step, touch) + '</p>'
-    + '<p class="coach-goal"><span>现在做</span>' + goalOf(step, touch) + '</p>';
+    + '<p class="coach-goal"><span>现在做</span>' + goalOf(step, touch) + '</p>'
+    + begin;
   el.querySelector('.coach-skip').onclick = () => { disableCoach(); hideCoach(); if (skipHandler) skipHandler(); };
+  const beginButton = el.querySelector('.coach-begin');
+  if (beginButton) beginButton.onclick = () => { if (beginHandler) beginHandler(); };
   clearStrip();
 }
 
@@ -124,8 +130,9 @@ function clearStrip() {
 function hideCard() { if (card) card.hidden = true; document.body.classList.remove('coach-on'); }
 
 // panel：当前打开的面板 kind（activeTask.kind），没有面板传 null。
-export function renderCoach({step, panel = null, touch = false, onSkip = null} = {}) {
+export function renderCoach({step, panel = null, touch = false, onSkip = null, onBegin = null} = {}) {
   skipHandler = onSkip;
+  beginHandler = onBegin;
   const meta = step ? coachStep(step.id) : null;
   if (!meta || !coachEnabled()) { hideCoach(); clearStrip(); if (focusEl) { focusEl.classList.remove('coach-focus'); focusEl = null; } return; }
   if (panel && COACH_PANEL[meta.id] !== panel) { hideCoach(); clearStrip(); if (focusEl) { focusEl.classList.remove('coach-focus'); focusEl = null; } return; }

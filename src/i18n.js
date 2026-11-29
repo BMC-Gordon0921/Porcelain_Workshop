@@ -3,6 +3,7 @@ import {EXPERIENCE_EN} from './experience-i18n.js';
 // Text is translated at the DOM level so every template keeps working untouched.
 import {WORKSHOP_EN} from './workshop-i18n.js';
 import {JOURNEY_EN} from './journey-i18n.js';
+import {V12_EN, V12_RULES} from './v12-i18n.js';
 import {readStorage, writeStorage} from './platform/storage.js';
 const STORAGE_KEY = 'terra-lang';
 const CJK = /[\u4e00-\u9fa5]/;
@@ -10,6 +11,7 @@ const CJK = /[\u4e00-\u9fa5]/;
 const EN = {
   ...WORKSHOP_EN,
   ...JOURNEY_EN,
+  ...V12_EN,
   '进入地图介绍': 'Explore the map introduction',
   '跳过介绍，进入工坊 ↗': 'Skip introduction, enter workshop ↗',
   '↺ 恢复视角': '↺ Reset view',
@@ -36,7 +38,7 @@ const EN = {
   '知道了': 'Got it',
   '暂无更新说明。': 'No update notes yet.',
   '更新': 'Updates',
-  '在 9 秒烧制中，指针进入火候区间时按一次空格。一般 / 成功 / 完美分别获得金币 ×1 / ×1.1 / ×1.25；未按键记为一般。': 'During the 9-second firing, press Space once when the needle reaches the heat zone. Fair / Success / Perfect award coins ×1 / ×1.1 / ×1.25. No input gives Fair.',
+  '在 12 秒连续烧制中，按住空格或鼓风按钮升温，松开降温；指针留在火候带内的时间越长，金币倍率越高。': 'During the fixed 12-second firing, hold Space or the bellows button to heat up and release to cool. The longer the needle stays inside the heat band, the higher the coin multiplier.',
   '锁定火候': 'Lock in heat',
   '守住窑火，烧出好瓷': 'Keep the kiln fire steady',
   '固定 12 秒连续烧制：按住空格或按钮鼓风升温，松开降温。让指针留在漂移的火候带内——完美与成功区间累计越久，金币倍率越高。': 'A fixed 12-second firing: hold Space or the bellows button to heat up, release to cool. Keep the needle inside the drifting heat band — the longer you stay in the Perfect and Success zones, the higher the coin multiplier.',
@@ -71,7 +73,7 @@ const EN = {
   '一般 ×1': 'Fair ×1',
   '成功 ×1.1': 'Success ×1.1',
   '完美 ×1.25': 'Perfect ×1.25',
-  '按空格锁定火候；退出面板会暂停烧制。': 'Press Space to lock in heat. Closing this panel pauses firing.',
+  '按住空格鼓风，松开降温；退出面板会暂停烧制。': 'Hold Space to stoke and release to cool. Closing this panel pauses firing.',
   '修改作品后需要重新烧制。': 'Editing the piece requires firing it again.',
   '请先完成烧制': 'Finish firing first',
   '请先到窑炉烧制': 'Fire at the kiln first',
@@ -124,7 +126,10 @@ const EN = {
 
   // ——— help ———
   '工坊指南': 'Workshop guide',
-  '从瓷泥，到你的藏品。': 'From clay to your collection.',
+  '从瓷泥，到你的瓷器。': 'From clay to your porcelain.',
+  '正在前往工坊…': 'Heading to the workshop…',
+  '六个工作台可分别升级（100 / 200 币）；三单通过后可签题签，档位决定本站展示柜能升到几层、离线收益拿几倍。本站图鉴收录满 2 页即可前往其它工坊，去过的工坊随时可回。':
+    'Each of the six workbenches upgrades separately (100 / 200 coins). After three passes you can buy a certificate: its tier caps how many shelf levels your showcase reaches and how big the offline multiplier is. Fill 2 of this site\u2019s 3 atlas pages to travel on; visited workshops stay open.',
   'WASD / 方向键移动；走近工作台按 F 开始操作。按 Esc 保存并退出当前面板。':
     'WASD / arrow keys to move; press F at a workbench to start. Esc saves and closes the panel.',
   '01 · 领取瓷泥': '01 · Collect clay',
@@ -304,8 +309,8 @@ const EN = {
   '这里只能推压塑形，现有颜色会随瓷泥一起移动。雕刻和上色请去对应工作台。':
     'Only pressing happens here; paint moves with the clay. Carve or paint at their own benches.',
   '刻去多余的瓷泥': 'Cut away excess clay',
-  '拖动刻刀去除多余瓷泥，对照右侧图片修整轮廓。刻多了可以撤销。':
-    'Drag the knife to remove excess clay and match the reference outline. Over-cut? Undo.',
+  '拖动刻刀去除多余瓷泥，对照参考图修整轮廓。':
+    'Drag the knife to remove excess clay and match the reference outline.',
   '✂ 雕刻 · 刻刀': '✂ Carve · knife',
   '这里只能去除瓷泥。推压造型请去塑形台，绘制颜色请去上色台。':
     'Only cutting happens here. Press at the shaping bench, paint at the painting bench.',
@@ -336,6 +341,7 @@ const EN = {
   '影青釉': 'Shadow-blue glaze',
   '朱砂釉': 'Cinnabar glaze',
   '藕荷釉': 'Lotus-pink glaze',
+  '釉料与瓷白': 'Glazes and porcelain white',
 
   // ——— briefs & orders ———
   '对照形状与釉色装饰，自由制作。': 'Match the shape and glaze decoration freely.',
@@ -589,6 +595,7 @@ Object.assign(EN,{
   "工作台参考图与放大镜在操作时同时可见。": "Workbench references and magnifiers stay visible as you work."
 });
 const EXTRA_RULES = [
+  ...V12_RULES,
   [/^继续旅程 · (.+)$/, (m) => `Continue · ${m[1]}`],
   [/^抵达 (.+)$/, (m) => `Arrive at ${m[1]}`],
   [/^当前站 · (\d+)\/3 关$/, (m) => `Current stop · ${m[1]}/3 levels`],

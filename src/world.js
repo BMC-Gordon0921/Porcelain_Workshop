@@ -8,6 +8,8 @@ import {createWorkbenchModel} from './workbench-model.js';
 import {SCENES} from './campaign.js';
 import {decalCanvas} from './decals.js';
 import { DESIGNS } from './sculpture.js';
+import { PATTERN_BY_ID } from './assets/data/patterns.js';
+import { V12 } from './assets/data/v12.js';
 import {reliefSculpture} from './relief-model.js';
 export {reliefSculpture} from './relief-model.js';
 import {createKilnModel} from './kiln-view.js';
@@ -32,7 +34,9 @@ export const STATIONS = [
  {id:'carve',name:'细节雕刻',x:.4,z:-3.65,w:2.35,d:1.45,approach:[.4,-2.05],labelY:2.0},
  {id:'paint',name:'手绘上色',x:-1.25,z:1.35,w:2.4,d:1.45,approach:[-1.25,2.95],labelY:1.9},
  {id:'kiln',name:'瓷器窑炉',x:-5.65,z:.3,w:2.2,d:2.1,approach:[-3.95,.3],labelY:2.7},
- {id:'serve',name:'评分与交付',x:3.2,z:.0,w:1.25,d:3.1,approach:[1.7,0],labelY:2.05}
+ {id:'serve',name:'评分与交付',x:3.2,z:.0,w:1.25,d:3.1,approach:[1.7,0],labelY:2.05},
+ // 展示柜：每个工坊一台，装的是本站自己的作品（数据按场景分开存）。
+ {id:'cabinet',name:'展示柜',x:1.35,z:4.05,w:1.4,d:.72,approach:[1.35,3.3],labelY:2.2}
 ];
 export function sculpture(type,stage='finished') {
  const g=new THREE.Group(), clay=0xf2efe5, cream=stage==='finished'?0x315fa9:0xe1ded2;
@@ -360,8 +364,12 @@ const flowerGeo=new THREE.SphereGeometry(.045,6,5),flowerMat=new THREE.MeshStand
    curtain.material.opacity=.34+Math.sin(time*2.2)*.06;hintMotes.update(dt,playing?1:0);
   }else hintMotes.update(dt,0);
   const key=state.hasClay&&state.piece?state.piece.design+state.piece.revision:'';if(key!==carryKey){if(carry){player.body.remove(carry);carry.traverse(m=>{if(m.userData.customRelief){m.geometry.dispose();m.material.dispose();}});}carryKey=key;if(state.hasClay&&state.piece){carry=state.piece.pixels?reliefSculpture(state.piece.pixels):sculpture(state.piece.design,state.piece.stage);carry.scale.setScalar(.45);carry.position.set(0,.86,.66);player.body.add(carry);}else carry=null;}
-  for(const [id,model] of Object.entries(benchModels))if(id!=='kiln')model.update(dt,{level:state.stationLevel(id),reduced});
-  const orderKey=state.orders.map(o=>o.id).join(',');if(orderKey!==lastOrders){lastOrders=orderKey;for(const c of customers)if(!state.orders.some(o=>o.id===c.id))departing.push(c);customers=state.orders.map(o=>{let c=customers.find(c=>c.id===o.id);if(!c){const species=DESIGNS[o.design].species;const coats={rabbit:0xb996a0,bear:0xbc9d5e,cat:0x92a292};c=animal(root,species,7.8,3.5,coats[species]);c.id=o.id;c.group.scale.setScalar(.85);}return c;});}
+  const cab=state.cabinetOf?state.cabinetOf(state.scene):null;
+  for(const [id,model] of Object.entries(benchModels))if(id!=='kiln'){
+   if(id==='cabinet')model.update(dt,{level:cab?.level??V12.cabinet.baseLevel,slots:state.cabinetSlots?state.cabinetSlots(state.scene):[],skin:state.cabinetSkin?state.cabinetSkin(state.scene):false,scene:state.scene,reduced});
+   else model.update(dt,{level:state.stationLevel(id),reduced});
+  }
+  const orderKey=state.orders.map(o=>o.id).join(',');if(orderKey!==lastOrders){lastOrders=orderKey;for(const c of customers)if(!state.orders.some(o=>o.id===c.id))departing.push(c);customers=state.orders.map(o=>{let c=customers.find(c=>c.id===o.id);if(!c){const species=(DESIGNS[o.design]||PATTERN_BY_ID[o.design])?.species||'rabbit';const coats={rabbit:0xb996a0,bear:0xbc9d5e,cat:0x92a292};c=animal(root,species,7.8,3.5,coats[species]);c.id=o.id;c.group.scale.setScalar(.85);}return c;});}
   customers.forEach((c,i)=>{
    const targetZ=[-.25,1.65,3.35][i],p=c.group.position,seed=(c.id||i+1)*1.73;
    const walking=Math.hypot(p.x-4.95,p.z-targetZ)>.07;
@@ -377,7 +385,7 @@ const flowerGeo=new THREE.SphereGeometry(.045,6,5),flowerMat=new THREE.MeshStand
    c.arms.forEach((arm,j)=>{arm.rotation.x=walking?Math.sin(time*8+j*2)*.18:Math.sin(time*1.5+seed+j*2.1)*.055;});
    if(!walking&&!reduced){
     const phase=(time+seed*3)%17,gesture=phase<3?Math.sin(phase/3*Math.PI):0;
-    const species=DESIGNS[state.orders[i]?.design]?.species||'rabbit';
+    const species=(DESIGNS[state.orders[i]?.design]||PATTERN_BY_ID[state.orders[i]?.design])?.species||'rabbit';
     c.head.rotation.x=gesture*(species==='cat'?.28:-.1);
     c.arms.forEach((arm,j)=>{arm.rotation.x-=gesture*(species==='bear'?1.35:species==='cat'?.95:.75);arm.rotation.z=gesture*(j?-.16:.16);});
     if(species==='rabbit')c.ears.forEach((ear,j)=>ear.rotation.z+=gesture*(j?-.25:.25));

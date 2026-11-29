@@ -14,8 +14,8 @@ export const WORKSHOP_EN = {
  '达标 +20%':'On time +20%','已暂停':'Paused','效率达标 · +20%':'On time · +20%','原有收益完整保留':'Normal income fully retained',
  '交付台加成':'Delivery bonus','效率奖励':'Efficiency bonus','首次通关':'First pass',
  '参考线':'Guides','对称塑形':'Symmetric shaping','轮廓保护':'Contour guard','直线笔':'Straight strokes','镜像绘制':'Mirror painting','· 升级解锁':'· Unlock by upgrading',
- '沿参考轮廓推压或拉伸瓷泥。上下左右都能推拉；对称沿竖直中轴线左右镜像，接近轮廓时轻微辅助；可关闭参考线或对称操作。':'Push or stretch toward the outline. Every edge can be dragged; symmetry mirrors left and right about the vertical axis, with gentle contour assistance; guides and symmetry can be switched off.',
- '本关需要 {} 次火候判定。指针进入目标区间时按空格或点击锁定，综合各轮表现获得金币加成。':'Complete {} firing rounds. Press Space or click Lock in heat inside the target zone. Your combined performance earns a coin bonus.',
+ '沿参考轮廓推压或拉伸瓷泥，做出器形。':'Push or stretch the clay along the reference outline to shape the vessel.',
+ '本关要在 12 秒里连续鼓风：按住空格或按钮升温，松开降温。指针留在火候带内的时间越长，金币倍率越高。':'This level is a fixed 12-second firing: hold Space or the bellows button to heat up and release to cool. The longer the needle stays inside the heat band, the higher the coin multiplier.',
  '窑炉与实际作品的烧制特写':'Close-up of the kiln firing your actual piece','窑火 · 亲手烧制':'Kiln fire · made by you','锁定火候 · 空格':'Lock in heat · Space',
  '第 {} 轮':'Round {}','待开始':'Waiting','完成 · 返回工坊':'Done · return to workshop','本轮已记录，准备下一轮…':'Round recorded. Preparing the next round…',
  '一般 ×{}':'Fair ×{}','成功 ×{}':'Success ×{}','完美 ×{}':'Perfect ×{}',
@@ -26,5 +26,5 @@ export const WORKSHOP_EN = {
  '低于 60%：0 币；60–69%：60 币；70–79%：70 币；80–89%：80 币；90–99%：90 币；100%：100 币。火候一般 ×1、成功 ×1.1、完美 ×1.25；窑炉升级增加倍率，交付台升级增加订单收益。首次通关另得 60 币。':'Below 60%: 0 coins; 60–69%: 60; 70–79%: 70; 80–89%: 80; 90–99%: 90; 100%: 100. Fair / Success / Perfect firing multiplies income by 1 / 1.1 / 1.25. Kiln and delivery upgrades increase income. The first pass adds 60 coins.',
  '效率奖励 · 五分钟':'Efficiency bonus · five minutes','独立升级 · 每个场景':'Independent upgrades · each location',
  '领取新坯到提交通过，有效用时不超过五分钟，订单收益 +20%。超时保留全部原有收益。帮助、地图、独立升级界面和切到后台时暂停计时；回到工坊仍计时。刷新继续累计，换新坯重新计时。':'Collect a blank and pass within five active minutes for +20% order income. Going overtime retains all normal income. Help, maps, the upgrade overview and backgrounding pause the clock; workshop time still counts. Reloading preserves elapsed time; a new blank starts a new timer.',
- '六个工作台分别升级，升二级 30 币、升三级 60 币。每个场景独立保存等级，完成三关后仍可接练习订单赚取金币。':'Upgrade six workbenches independently: level 2 costs 30 coins and level 3 costs 60. Levels are saved for each location. After three passes, practice orders remain available to earn more coins.',
+ '六个工作台分别升级，升二级 100 币、升三级 200 币。每个场景独立保存等级，完成三关后仍可接非遗体验课赚取金币。':'Upgrade six workbenches independently: level 2 costs 100 coins and level 3 costs 200. Levels are saved for each location. After three passes, taster classes stay available to earn more coins.',
 };

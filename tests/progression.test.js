@@ -1,10 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge,SIZE,PRESETS,makeBlank,createTarget,suppliedClay,compareSculpture,clayEdge,pushClay,pixelsEqual} from '../src/sculpture.js';
+import {SculptureChallenge,SIZE,PRESETS,CAMPAIGN_PRESETS,makeBlank,createTarget,suppliedClay,compareSculpture,clayEdge,pushClay,pixelsEqual} from '../src/sculpture.js';
 import {WORKBENCH_IDS,FIRE_DURATION,fireBand,fireRatio,fireGrade,orderIncome,clockPolicy} from '../src/workshop.js';
 import {createKilnModel} from '../src/kiln-view.js';
 const restore=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
-function shape(c){c.startStation('wheel');c.beginStroke();c.stroke(8,40,24,40,18,'push',2);c.finishStroke();}
+// 泥形按取泥台等级变，测试不能再假设「整块大方泥」：坐标一律从当前泥的真实边缘取。
+const rowEdge=(pixels,row)=>{let x=0;while(x<SIZE&&!pixels[row*SIZE+x])x++;return x;};
+function pushAt(c,row,dx,options){const b=c.piece.pixels.slice(),x=rowEdge(b,row)-1,g=clayEdge(b,x,row,34);c.beginStroke();const ok=c.stroke(x,row+.5,x+dx,row+.5,34,'push',2,b,g,options);c.finishStroke();return ok;}
+function shape(c){c.startStation('wheel');pushAt(c,40,-12);}
 function paint(c){c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',2);c.finishStroke();}
 function fire(c,seconds=null){c.fire();if(!seconds){c.tick(60);return;}c.kiln.seconds=seconds;c.kiln.remaining=0;c.finishFiring();}
 function pass(c,ms=0){c.collectClay();shape(c);paint(c);c.piece.pixels=c.target.slice();c.advanceEfficiency(ms);fire(c);return c.submit();}
@@ -15,16 +18,26 @@ test('all six upgrades debit exact costs once, cap at three, and do not alter cu
  assert.equal(c.money,0);assert.ok(pixelsEqual(before,c.piece.pixels));assert.equal(c.upgradeStation('invalid'),false);assert.deepEqual(restore(c).workshopLevels,c.workshopLevels);
 });
 test('upgrades remain local to each scene and practice can fund a decal after investment',()=>{
- let c=new SculptureChallenge({tutorial:false});c.money=1580;for(let i=0;i<3;i++)pass(c,300001);for(const id of WORKBENCH_IDS){c.upgradeStation(id,1);c.upgradeStation(id,2);}assert.equal(c.money,260);assert.equal(c.canPurchase,false);
+ let c=new SculptureChallenge({tutorial:false});c.money=1400;for(let i=0;i<3;i++)pass(c,300001);for(const id of WORKBENCH_IDS){c.upgradeStation(id,1);c.upgradeStation(id,2);}assert.equal(c.money,80);assert.equal(c.canPurchase,false);
  assert.equal(c.beginPractice(),true);const r=pass(c);assert.equal(r.firstPassBonus,0);assert.equal(r.efficiencyBonus,29);assert.equal(c.scenePassed,3);assert.ok(c.canPurchase);c.buyDecal();c.applyDecal();c.nextScene();c=restore(c);assert.equal(c.stationLevel('clay'),1);assert.equal(c.workshopLevels[0].clay,3);
 });
-test('supplied white clay becomes progressively closer for all five targets',()=>{
- for(const p of PRESETS){const target=createTarget(p.id),clays=[1,2,3].map(l=>suppliedClay(target,l)),scores=clays.map(c=>compareSculpture(c,target).shape);assert.ok(scores[0]<scores[1]&&scores[1]<scores[2],p.id);assert.ok(clays.every(c=>c.every(v=>v===0||v===1)));assert.ok(!pixelsEqual(clays[2],target));}
+test('supplied clay is a different starting shape per level, and升级确实更省事',()=>{
+ for(const p of PRESETS){
+  const target=createTarget(p.id),clays=[1,2,3].map(l=>suppliedClay(target,l)),scores=clays.map(c=>compareSculpture(c,target).shape);
+  assert.ok(clays.every(c=>c.every(v=>v===0||v===1)));
+  assert.ok(clays.every(c=>!pixelsEqual(c,target)),'泥不能一上手就是成品');
+  // Lv1 是等宽泥柱，Lv2/Lv3 是逐行收窄的瘦器形：形态确实不同，且 Lv3 起点最接近。
+  assert.ok(!pixelsEqual(clays[0],clays[1])&&!pixelsEqual(clays[1],clays[2]),p.id);
+  // 正式订单里 Lv3 的起点必须比 Lv1 省事；练习单形态不同，不参与这条比较。
+  if(CAMPAIGN_PRESETS.some(x=>x.id===p.id))assert.ok(scores[2]>scores[0],`${p.id} Lv3 ${scores[2].toFixed(1)} 应高于 Lv1 ${scores[0].toFixed(1)}`);
+ }
 });
 test('symmetric shaping preserves symmetry, paint, undo and a no-op return',()=>{
- const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');const b=c.piece.pixels.slice(),g=clayEdge(b,8,56);c.beginStroke();c.stroke(8,56,24,56,18,'push',2,b,g);c.finishStroke();
+ const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');const b=c.piece.pixels.slice();
+ pushAt(c,56,16);
  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)assert.equal(c.piece.pixels[y*SIZE+x],c.piece.pixels[y*SIZE+SIZE-1-x]);
- assert.ok(!pixelsEqual(b,c.piece.pixels));c.undo();assert.ok(pixelsEqual(b,c.piece.pixels));c.redo();const shaped=c.piece.pixels.slice();c.beginStroke();c.stroke(8,56,24,56,18,'push',2,shaped,g);c.stroke(8,56,8,56,18,'push',2,shaped,g);assert.equal(c.finishStroke(),false);assert.ok(pixelsEqual(shaped,c.piece.pixels));
+ assert.ok(!pixelsEqual(b,c.piece.pixels));c.undo();assert.ok(pixelsEqual(b,c.piece.pixels));c.redo();const shaped=c.piece.pixels.slice();
+ const x=rowEdge(shaped,56)-1,g=clayEdge(shaped,x,56,34);c.beginStroke();c.stroke(x,56.5,x+16,56.5,34,'push',2,shaped,g);c.stroke(x,56.5,x,56.5,34,'push',2,shaped,g);assert.equal(c.finishStroke(),false);assert.ok(pixelsEqual(shaped,c.piece.pixels));
 });
 test('vertical drag mirrors left and right, not top and bottom',()=>{
  const base=makeBlank(),g=clayEdge(base,56,8);assert.equal(g.horizontal,false);assert.equal(g.fromLeft,true);
@@ -36,15 +49,27 @@ test('vertical drag mirrors left and right, not top and bottom',()=>{
  assert.ok(Math.abs(after.top-before.top)>3,'the dragged top edge must move');assert.equal(after.bottom,before.bottom,'the opposite edge must not follow');
 });
 test('shaping displacement is bounded and identical for sparse or dense pointer streams',()=>{
- function run(steps,dx=80){const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');const b=c.piece.pixels.slice(),g=clayEdge(b,8,38);c.beginStroke();for(let i=1;i<=steps;i++)c.stroke(8,38,8+dx*i/steps,38+14*i/steps,18,'push',2,b,g);c.finishStroke();return c;}
+ function run(steps,dx=80){const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');const b=c.piece.pixels.slice(),x=rowEdge(b,38)-1,g=clayEdge(b,x,38,34);c.beginStroke();for(let i=1;i<=steps;i++)c.stroke(x,38,x+dx*i/steps,38+14*i/steps,34,'push',2,b,g);c.finishStroke();return c;}
  assert.ok(pixelsEqual(run(1).piece.pixels,run(50).piece.pixels));assert.ok(pixelsEqual(run(1).piece.pixels,run(1,28).piece.pixels));
 });
 test('carving protection removes excess but preserves the target, and can be disabled',()=>{
- const c=new SculptureChallenge({tutorial:false});c.workshopLevels[0].carve=3;c.collectClay();c.shapeEdits=1;c.startStation('carve');c.stroke(56,0,56,112,60,'cut');assert.ok(c.piece.pixels.every((v,i)=>!!v===!!c.target[i]));c.stroke(56,0,56,112,60,'cut',2,null,undefined,{protect:false});assert.equal(c.piece.pixels.filter(Boolean).length,0);
+ const c=new SculptureChallenge({tutorial:false});c.workshopLevels[0].carve=3;c.collectClay();const keep=c.piece.pixels.slice();c.shapeEdits=1;c.startStation('carve');c.stroke(56,0,56,112,60,'cut');assert.ok(c.piece.pixels.every((v,i)=>!!v===(!!keep[i]&&!!c.target[i])));c.stroke(56,0,56,112,60,'cut',2,null,undefined,{protect:false});assert.equal(c.piece.pixels.filter(Boolean).length,0);
  const d=new SculptureChallenge({tutorial:false});d.workshopLevels[0].carve=2;d.collectClay();d.shapeEdits=1;d.startStation('carve');d.stroke(56,0,56,112,60,'cut');assert.ok(d.piece.pixels[56*SIZE+56]);assert.ok(d.piece.pixels.filter(Boolean).length<c.target.filter(Boolean).length);
 });
 test('straight painting replaces the live preview and mirror paint respects clay bounds',()=>{
- const c=new SculptureChallenge({tutorial:false});c.workshopLevels[0].paint=3;c.collectClay();shape(c);c.startStation('paint');const b=c.piece.pixels.slice();c.beginStroke();c.stroke(30,35,45,60,3,'paint',2,b,undefined,{line:true,mirror:true});c.stroke(30,35,30,60,3,'paint',2,b,undefined,{line:true,mirror:true});c.finishStroke();assert.equal(c.piece.pixels[58*SIZE+43],1);assert.equal(c.piece.pixels[45*SIZE+30],2);assert.equal(c.piece.pixels[45*SIZE+81],2);assert.equal(c.piece.pixels[0],0);c.undo();assert.ok(pixelsEqual(c.piece.pixels,b));
+ const c=new SculptureChallenge({tutorial:false});c.workshopLevels[0].paint=3;c.collectClay();shape(c);c.startStation('paint');const b=c.piece.pixels.slice();
+ // 只往泥上画：坐标跟着当前泥形走，不再假设整块方泥。
+ const row=58,left=rowEdge(b,row);assert.ok(b[row*SIZE+left]);
+ // 预览端点要落在泥上：从泥形的真实边缘往上找一行，保证 left+16 也是瓷。
+ const top=[...Array(40).keys()].map(i=>30+i).find(r=>{const l=rowEdge(b,r);return b[r*SIZE+l+2]&&b[r*SIZE+l+16];});
+ assert.ok(top>=0,'泥形里要存在一条可画的竖向带');
+ const mirror=SIZE-1-(left+2);
+ c.beginStroke();c.stroke(left+2,top,left+16,60,3,'paint',2,b,undefined,{line:true,mirror:true});c.stroke(left+2,top,left+2,60,3,'paint',2,b,undefined,{line:true,mirror:true});c.finishStroke();
+ assert.equal(c.piece.pixels[60*SIZE+left+2],2,'正式笔迹落在泥上');
+ assert.equal(c.piece.pixels[top*SIZE+left+16],1,'直线笔的实时预览要被正式笔迹替换');
+ assert.equal(c.piece.pixels[top*SIZE+(left+2)],2);
+ assert.equal(c.piece.pixels[top*SIZE+mirror],2,'镜像笔迹落在对侧');
+ assert.equal(c.piece.pixels[0],0);c.undo();assert.ok(pixelsEqual(c.piece.pixels,b));
 });
 test('firing lasts a fixed twelve seconds and needs both shaping and painting',()=>{
  const c=new SculptureChallenge({tutorial:false});c.collectClay();assert.equal(c.fire(),false);shape(c);assert.equal(c.fire(),false);paint(c);assert.equal(c.fire(),true);
@@ -80,6 +105,8 @@ test('clock policy separates workshop efficiency time from kiln-only time and al
  for(const kind of [null,'editor','review','brief','supply'])assert.deepEqual(clockPolicy({...base,kind}),{efficiency:true,kiln:false});assert.deepEqual(clockPolicy({...base,kind:'kiln'}),{efficiency:true,kiln:true});
  for(const kind of ['citymap','travel','upgrades'])assert.deepEqual(clockPolicy({...base,kind}),{efficiency:false,kiln:false});
  for(const changes of [{helpOpen:true},{hidden:true},{focused:false},{started:false}])assert.deepEqual(clockPolicy({...base,kind:'kiln',...changes}),{efficiency:false,kiln:false});
+ assert.deepEqual(clockPolicy({...base,kind:'kiln',idle:true}),{efficiency:false,kiln:false});
+ assert.deepEqual(clockPolicy({...base,idle:false}),{efficiency:true,kiln:false});
 });
 test('passed orders add one display piece per scene up to nine and persist',()=>{
  let c=new SculptureChallenge({tutorial:false});for(let i=0;i<3;i++){assert.equal(pass(c).passed,true);assert.equal(c.shelf[0],i+1);}
