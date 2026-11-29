@@ -21,8 +21,26 @@ function outsideScrim(target){
 }
 // 每帧都新建 canvas + ImageData 会在慢速拖动时掉帧，两个槽位复用（0=彩色层，1=投影层）。
 let scratch=null;const scratchSlots=()=>scratch||(scratch=[0,1].map(()=>{const c=document.createElement('canvas');c.width=c.height=SIZE;return {c,img:c.getContext('2d').createImageData(SIZE,SIZE)};}));
-function layer(pixels,flatColor,slot=0,colors=null){const {c,img}=scratchSlots()[slot],ctx=c.getContext('2d');img.data.fill(0);for(let i=0;i<pixels.length;i++){if(!pixels[i])continue;const color=flatColor||(colors?colors[pixels[i]]:PALETTE[pixels[i]]);if(!color)continue;const n=parseInt(color.slice(1),16);img.data[i*4]=n>>16;img.data[i*4+1]=(n>>8)&255;img.data[i*4+2]=n&255;img.data[i*4+3]=255;}ctx.putImageData(img,0,0);return c;}
-export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,line=null,background=true,view=null,colors=null}={}){
+// 釉层不另开渲染管线：只在取色那一层把「瓷白 + 同位置有釉」换成釉料的颜色。
+// 已经画上彩的像素保持颜料色（釉下彩画在釉层下面），透明釉就是本站釉色那一号，只是名字不同。
+function layer(pixels,flatColor,slot=0,colors=null,glaze=null){const {c,img}=scratchSlots()[slot],ctx=c.getContext('2d');img.data.fill(0);for(let i=0;i<pixels.length;i++){const v=pixels[i];if(!v)continue;const look=v===1&&glaze&&glaze[i]?glaze[i]:v;const color=flatColor||(colors?colors[look]:PALETTE[look]);if(!color)continue;const n=parseInt(color.slice(1),16);img.data[i*4]=n>>16;img.data[i*4+1]=(n>>8)&255;img.data[i*4+2]=n&255;img.data[i*4+3]=255;}ctx.putImageData(img,0,0);return c;}
+// 施釉台三档「釉面更匀净」不是文案：挂过釉的地方压两层柔光，釉面看起来更像玻璃。
+// 只留在挂过釉的像素上（destination-in 一次合掉），不缓存 —— 釉层是就地改写的 Uint8Array，缓存键不可靠。
+function sheenLayer(glaze){
+ const c=document.createElement('canvas');c.width=c.height=SIZE;const ctx=c.getContext('2d');
+ const g1=ctx.createRadialGradient(SIZE*.34,SIZE*.26,1,SIZE*.34,SIZE*.26,SIZE*.44);
+ g1.addColorStop(0,'rgba(255,255,255,.6)');g1.addColorStop(1,'rgba(255,255,255,0)');
+ ctx.fillStyle=g1;ctx.fillRect(0,0,SIZE,SIZE);
+ const g2=ctx.createRadialGradient(SIZE*.7,SIZE*.76,1,SIZE*.7,SIZE*.76,SIZE*.3);
+ g2.addColorStop(0,'rgba(255,255,255,.34)');g2.addColorStop(1,'rgba(255,255,255,0)');
+ ctx.fillStyle=g2;ctx.fillRect(0,0,SIZE,SIZE);
+ const mask=document.createElement('canvas');mask.width=mask.height=SIZE;const mctx=mask.getContext('2d'),img=mctx.createImageData(SIZE,SIZE);
+ for(let i=0;i<glaze.length;i++){if(!glaze[i])continue;const o=i*4;img.data[o]=255;img.data[o+1]=255;img.data[o+2]=255;img.data[o+3]=255;}
+ mctx.putImageData(img,0,0);
+ ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0);ctx.globalCompositeOperation='source-over';
+ return c;
+}
+export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,line=null,background=true,view=null,colors=null,glaze=null,glazeLevel=0}={}){
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
  const t=tones();
  // 放大镜式视野：先把绘制坐标缩放/平移到视口，后面所有绘制仍按「整张画布 = 112 模型px」写。
@@ -32,7 +50,9 @@ export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,
  if(background){const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,t.board0);bg.addColorStop(1,t.board1);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);}
  if(grid){ctx.strokeStyle='#aa977315';ctx.lineWidth=1;for(let i=0;i<=16;i++){const p=i*w/16;ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,h);ctx.moveTo(0,p);ctx.lineTo(w,p);ctx.stroke();}}
  ctx.imageSmoothingEnabled=false;
- const depth=layer(pixels,t.ink,1);ctx.save();ctx.globalAlpha=.3;ctx.shadowColor=t.ink;ctx.shadowBlur=w*.03;ctx.shadowOffsetY=w*.018;ctx.drawImage(depth,w*.009,w*.013,w,h);ctx.restore();ctx.drawImage(layer(pixels,null,0,colors),0,0,w,h);
+ const depth=layer(pixels,t.ink,1);ctx.save();ctx.globalAlpha=.3;ctx.shadowColor=t.ink;ctx.shadowBlur=w*.03;ctx.shadowOffsetY=w*.018;ctx.drawImage(depth,w*.009,w*.013,w,h);ctx.restore();ctx.drawImage(layer(pixels,null,0,colors,glaze),0,0,w,h);
+ // 三档起才有釉面柔光：一档是哑光生釉，二档匀了，三档才有这层反光。
+ if(glaze&&glazeLevel>=3){ctx.save();ctx.globalAlpha=.5;ctx.imageSmoothingEnabled=true;ctx.drawImage(sheenLayer(glaze),0,0,w,h);ctx.restore();}
  if(target){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(outsideScrim(target),0,0,w,h);ctx.restore();}
  if(target){
   const sx=w/SIZE,sy=h/SIZE;
@@ -63,7 +83,7 @@ export function loupeSample(x,y,w,h){
  return {size,left:x-size/2,top:y-size/2};
 }
 export function attachEditor(canvas,challenge,{mode='cut',defaultColor=2,loupe=null,zoomChip=null,onChange=()=>{},onFinish=()=>{},onHint=()=>{},canInteract=()=>true,defaults={}}={}){
- const tool=mode;let color=Number.isFinite(defaultColor)?defaultColor:2,radius=mode==='push'?V12.handRadius.default:mode==='paint'?5:4,dragging=false,last=null,origin=null,strokeBase=null,cursor=null,grab=null,pointerId=null,touchStroke=false,panning=null,rafId=0,target=null,eased=null;
+ const tool=mode;let color=Number.isFinite(defaultColor)?defaultColor:2,radius=mode==='push'?V12.handRadius.default:mode==='paint'||mode==='glaze'?5:4,dragging=false,last=null,origin=null,strokeBase=null,cursor=null,grab=null,pointerId=null,touchStroke=false,panning=null,rafId=0,target=null,eased=null;
  // 参考线默认开：没有参考轮廓时上色只能凭记忆，E028 的上色分就是这样掉下去的。
  const options={guides:true,symmetric:true,protect:false,line:false,mirror:false,...defaults};
  // 视野：z 是放大倍率，(x,y) 是视口左上角在模型坐标（0–112）里的位置。滚轮放大、右键平移。
@@ -82,13 +102,13 @@ export function attachEditor(canvas,challenge,{mode='cut',defaultColor=2,loupe=n
   loupe.dataset.visible='';
  }
  function resetView(){view.z=1;view.x=0;view.y=0;syncChip();render();}
- function render(){drawSculpture(canvas,challenge.piece.pixels,{cursor,grid:true,target:options.guides?challenge.target:null,line:dragging&&options.line?{from:origin,to:last}:null,view});canvas.dataset.edits=String(challenge.edits);canvas.dataset.guides=String(options.guides);canvas.dataset.zoom=view.z.toFixed(2);canvas.dataset.view=view.x.toFixed(1)+','+view.y.toFixed(1);renderLoupe();}
+ function render(){drawSculpture(canvas,challenge.piece.pixels,{cursor,grid:true,target:options.guides?challenge.target:null,line:dragging&&options.line?{from:origin,to:last}:null,view,glaze:challenge.piece.glaze,glazeLevel:challenge.stationLevel('glaze')});canvas.dataset.edits=String(challenge.edits);canvas.dataset.guides=String(options.guides);canvas.dataset.zoom=view.z.toFixed(2);canvas.dataset.view=view.x.toFixed(1)+','+view.y.toFixed(1);canvas.dataset.glazeLevel=String(challenge.stationLevel('glaze'));renderLoupe();}
  // 指针事件比显示器刷新快得多，全部合并到一帧里重绘，慢速拖动不再一顿一顿。
  const queue=()=>{if(!rafId)rafId=requestAnimationFrame(()=>{rafId=0;render();});};
  // 推压时手下的泥按缓动追指针：微调不再一格一格跳，松手前对齐到真实位置。
  function step(){rafId=0;if(!dragging||tool!=='push'||!target)return;const k=.4,nx=eased.x+(target.x-eased.x)*k,ny=eased.y+(target.y-eased.y)*k,settled=Math.hypot(target.x-nx,target.y-ny)<.08;eased=settled?{x:target.x,y:target.y}:{x:nx,y:ny};apply(eased);hover(eased);render();if(dragging&&!settled)rafId=requestAnimationFrame(step);}
  function apply(p){const from=tool==='push'||options.line?origin:last;if(challenge.stroke(from.x,from.y,p.x,p.y,radius,tool,color,(tool==='push'||options.line)?strokeBase:null,grab,options))onChange();last=p;}
- function hover(p){const edge=tool==='push'?(dragging?grab:clayEdge(challenge.piece.pixels,p.x,p.y,radius,5)):null;cursor={...p,radius,tool,edge,color:tool==='paint'?PALETTE[color]:null};if(tool==='push')onHint(edge?(edge.horizontal?'左右拖动，推拉这一侧的轮廓':'上下拖动，推拉这一段的轮廓'):'按住拖动，推开或收拢瓷泥');}
+ function hover(p){const edge=tool==='push'?(dragging?grab:clayEdge(challenge.piece.pixels,p.x,p.y,radius,5)):null;cursor={...p,radius,tool,edge,color:tool==='paint'||tool==='glaze'?PALETTE[color]:null};if(tool==='push')onHint(edge?(edge.horizontal?'左右拖动，推拉这一侧的轮廓':'上下拖动，推拉这一段的轮廓'):'按住拖动，推开或收拢瓷泥');}
  canvas.addEventListener('pointerdown',e=>{if(!canInteract())return;if(e.button===2&&view.z>1){e.preventDefault();panning={id:e.pointerId,x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};canvas.setPointerCapture(e.pointerId);return;}if(e.button!==0||!e.isPrimary||pointerId!==null)return;e.preventDefault();last=pos(e);if(!last.inside)return;grab=tool==='push'?clayEdge(challenge.piece.pixels,last.x,last.y,radius,10):null;pointerId=e.pointerId;touchStroke=e.pointerType==='touch';canvas.setPointerCapture(pointerId);dragging=true;origin={...last};eased={...last};target=null;strokeBase=challenge.piece.pixels.slice();challenge.beginStroke();if(tool!=='push')apply(last);hover(last);render();});
  canvas.addEventListener('pointermove',e=>{if(panning&&e.pointerId===panning.id){const a=canvasPoint(canvas,panning.x,panning.y),b=canvasPoint(canvas,e.clientX,e.clientY),k=SIZE/(b.w||1)/view.z;view.x=panning.vx-(b.x-a.x)*k;view.y=panning.vy-(b.y-a.y)*k;clampView();queue();return;}if(!canInteract()||(pointerId!==null&&e.pointerId!==pointerId))return;const p=pos(e);if(dragging){if(tool==='push'){target=p;if(eased===null)eased={...p};if(!rafId)rafId=requestAnimationFrame(step);return;}apply(p);}if(p.inside||dragging)hover(p);else cursor=null;queue();});
  const finish=event=>{if(panning&&(!event||event.pointerId===panning.id)){if(canvas.hasPointerCapture(panning.id))canvas.releasePointerCapture(panning.id);panning=null;if(pointerId===null)return;}if(pointerId===null||(event&&event.pointerId!==pointerId))return;const id=pointerId,hadStroke=dragging;cancelAnimationFrame(rafId);rafId=0;if(hadStroke&&tool==='push'&&target)apply(target);pointerId=null;dragging=false;last=null;target=null;eased=null;touchStroke=false;if(hadStroke)challenge.finishStroke();if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);if(hadStroke)onFinish();render();};

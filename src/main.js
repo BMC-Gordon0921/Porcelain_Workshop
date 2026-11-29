@@ -27,7 +27,7 @@ import {createKilnPreview} from './kiln-view.js';
 import {PLACES} from './places.js';
 import {createOpening, createCityMap} from './city-map.js';
 import {SculptureChallenge, PRESETS, CAMPAIGN_PRESETS, DESIGNS, createTarget, KILN_GRADES, compareSculpture, displayPixels, SIZE, THUMB_SIZE} from './sculpture.js';
-import {paletteForTarget} from './assets/data/materials.js';
+import {paletteForTarget,materialsForStep,glazeIndexForSite,materialName,CLEAR_GLAZE} from './assets/data/materials.js';
 import {V12} from './assets/data/v12.js';
 import {SAVE_KEY, SCENES, ORDERS_PER_SCENE} from './campaign.js';
 import {updateQuestRail,enrichResult} from './redesign.js';
@@ -305,18 +305,24 @@ function openEditor(station){
  if(nearest?.id!==station)return;
  if(!state.hasClay){toast('请先到取泥台领取瓷泥。','deny');return;}
  const lock=state.stationLock(station);
- if(lock){toast({clay:'先到取泥台领取瓷泥。',fired:'瓷器已经烧成，不能再改变造型；可以去上色台补绘。',painted:'已经上色，若想改形状，请领取新瓷泥重新制胚。',shape:'先到塑形台完成制胚，再上色。'}[lock]||state.tutorialStep?.copy||'这一步还不能进行。','deny');return;}
+ if(lock){toast({clay:'先到取泥台领取瓷泥。',fired:'瓷器已经烧成，不能再改变造型；可以去上色台补绘。',refired:'釉上彩已复烧定色，请前往交付台。',onglaze:'这一单是釉上彩：先施釉烧成，再在瓷器上画。',painted:'已经上色，若想改形状，请领取新瓷泥重新制胚。',shape:station==='glaze'?'先到塑形台完成制胚，再施釉。':'先到塑形台完成制胚，再上色。'}[lock]||state.tutorialStep?.copy||'这一步还不能进行。','deny');return;}
  if(!state.startStation(station))return;
- const setup={wheel:{mode:'push',name:'粗塑成形',title:'用双手推压瓷泥',description:'沿参考轮廓推压或拉伸瓷泥，做出器形。',tool:'✋ 推压瓷泥 · 宽手掌',min:V12.handRadius.min,max:V12.handRadius.max,size:V12.handRadius.default,note:'这里只能推压塑形，现有颜色会随瓷泥一起移动。雕刻和上色请去对应工作台。'},carve:{mode:'cut',name:'细节雕刻',title:'刻去多余的瓷泥',description:'拖动刻刀去除多余瓷泥，对照右侧图片修整轮廓。刻多了可以撤销。',tool:'✂ 雕刻 · 刻刀',min:1,max:14,size:4,note:'这里只能去除瓷泥。推压造型请去塑形台，绘制颜色请去上色台。'},paint:{mode:'paint',name:'手绘上色',title:'给瓷坯上色',description:'选择颜色，在瓷器表面拖动画笔。上色只改变颜色，不改变轮廓。',tool:'● 上色 · 画笔',min:1,max:16,size:5,note:'这里只能绘画。切去瓷泥请去雕刻台，改变造型请去塑形台。'}}[station];
+ const setup={wheel:{mode:'push',name:'粗塑成形',title:'用双手推压瓷泥',description:'沿参考轮廓推压或拉伸瓷泥，做出器形。',tool:'✋ 推压瓷泥 · 宽手掌',min:V12.handRadius.min,max:V12.handRadius.max,size:V12.handRadius.default,note:'这里只能推压塑形，现有颜色会随瓷泥一起移动。雕刻和上色请去对应工作台。'},carve:{mode:'cut',name:'细节雕刻',title:'刻去多余的瓷泥',description:'拖动刻刀去除多余瓷泥，对照右侧图片修整轮廓。刻多了可以撤销。',tool:'✂ 雕刻 · 刻刀',min:1,max:14,size:4,note:'这里只能去除瓷泥。推压造型请去塑形台，绘制颜色请去上色台。'},paint:{mode:'paint',name:'手绘上色',title:'给瓷坯上色',description:'选择颜色，在瓷器表面拖动画笔。上色只改变颜色，不改变轮廓。',tool:'● 上色 · 画笔',min:1,max:16,size:5,note:'这里只能绘画。切去瓷泥请去雕刻台，改变造型请去塑形台。'},glaze:{mode:'glaze',name:'施釉台',title:'给器身挂上一层釉',description:'点「整器浸釉」一次挂满，或用釉刷局部补涂。釉层盖住九成，才进得了窑。',tool:'◍ 施釉 · 釉刷',min:3,max:16,size:8,note:'这里只加釉层，不改轮廓也不画彩。釉下彩请去上色台，改造型请去塑形台。'}}[station];
  // 一级泥是竖长泥柱：这条提示放右栏折叠区，不进上方描述。
  if(station==='wheel'&&state.stationLevel('clay')<=1)setup.note='一级泥是竖长泥柱：先从两边往外推，把器形推出来；单边定形之后再开对称。'+setup.note;
+ // 釉上彩：同一张上色台，第二次进来是画在烧成的釉面上（生坯阶段进不来，见 stationLock）。
+ if(station==='paint'&&state.fired){setup.title='在烧成的釉面上画釉上彩';setup.description='瓷器已经烧过一次，釉面定住了。选釉上朱红或翠绿画出纹样，画完还要再入窑复烧，颜色才算烧住。';setup.tool='● 釉上彩 · 细笔';}
  const p=state.preset;
  // 色板 = 这一单目标里真正出现的材料：任一笔都画得出来，也不会给出目标里没有的颜色。
- const palette=station==='paint'?paletteForTarget(state.target):[];
- const paintDefault=palette.filter(m=>m.index>=2).at(-1)?.index??palette[0]?.index??1;
- const paintDefaultName=palette.find(m=>m.index===paintDefault)?.name.zh??'';
- const paintMarkup=station==='paint'?`<div class="palette-label">选择颜色</div><div class="paint-colors" role="group" aria-label="釉料与瓷白">${palette.map(m=>`<button type="button" class="paint-color ${m.index===paintDefault?'selected':''}" data-color="${m.index}" style="--paint:${m.hex}" title="${m.name.zh}" aria-label="${m.name.zh}" aria-pressed="${m.index===paintDefault}"><span></span></button>`).join('')}</div><span class="color-name" id="color-name">${paintDefaultName}</span>`:'';
- taskShell('editor',`第 ${state.level+1} 关 · ${setup.name} · 尝试 ${state.attempt}`,setup.title,setup.description,`<div class="editor-layout"><section class="work-area"><div class="board-top"><span class="board-label">你的瓷泥 · 正面</span><span id="work-status">已保存</span></div><div class="sculpt-canvas-wrap"><canvas id="sculpt-canvas" width="560" height="560" tabindex="0" aria-label="${setup.name}. Drag to ${setup.mode==='push'?'push clay':setup.mode==='cut'?'cut clay':'paint clay'}. Compare with the separate reference picture."></canvas><span class="canvas-corner">亲手制作</span><button type="button" class="canvas-zoom" id="canvas-zoom" aria-label="复位画布缩放">1.0× · 滚轮放大</button></div></section><aside class="editor-reference"><div class="editor-views"><figure class="ref-zoom" role="button" tabindex="0" aria-label="放大查看订单参考图：${L(p.name)}"><figcaption>订单参考图</figcaption><canvas id="editor-target" class="target-preview" width="224" height="224" aria-hidden="true"></canvas><span class="ref-zoom-hint">点击放大</span></figure>${touchUI()?'<figure class="loupe-preview" data-tool="' + setup.mode + '"><figcaption>放大镜</figcaption><canvas class="tool-loupe" id="tool-loupe" width="192" height="192" aria-hidden="true"></canvas></figure>':''}</div><details class="editor-more"><summary>工具说明</summary><h3>${L(p.name)}</h3><p>${L(p.task)}</p><div class="maker-tip station-note"><b>${setup.name}</b><p>${setup.note}</p></div><p class="guide-note" id="tool-hint">对照参考图，观察形状与花纹。</p></details><div class="editor-tools"><div class="tool-row"><span class="station-tool" data-station-tool="${setup.mode}">${setup.tool}</span><button class="small-tool" id="undo-stroke" title="撤销" aria-label="Undo stroke">↶</button><button class="small-tool" id="redo-stroke" title="Redo stroke" aria-label="Redo stroke">↷</button></div><div class="brush-row"><label for="brush-size">${setup.mode==='push'?'手掌宽度':'工具大小'}</label><input type="range" id="brush-size" min="${setup.min}" max="${setup.max}" value="${setup.size}"/><output id="brush-size-value">${setup.size}</output><span class="station-only">${setup.mode==='push'?'仅用于粗塑':'本站专用工具'}</span></div>${paintMarkup}</div></aside></div><div class="editor-bottom"><button class="primary-button" id="save-editor">保存并离开 <span>→</span></button><span>完成制作后先到窑炉烧制，再到交付台评分。</span></div>`, editorHints());
+ const siteGlaze=glazeIndexForSite(state.scene);
+ const palette=station==='paint'?paletteForTarget(state.target):station==='glaze'?materialsForStep('glaze'):[];
+ const paintDefault=station==='glaze'?siteGlaze:palette.filter(m=>m.index>=2).at(-1)?.index??palette[0]?.index??1;
+ const paintDefaultName=station==='glaze'?materialName(paintDefault):palette.find(m=>m.index===paintDefault)?.name.zh??'';
+  // 透明釉只换一个名字，不换数据：写进釉层的仍是本站釉色那一号（不给一处显示加第二种釉层状态）。
+ const clearButton=station==='glaze'?`<button type="button" class="paint-color" data-color="clear" style="--paint:${CLEAR_GLAZE.hex}" title="${CLEAR_GLAZE.name.zh}" aria-label="${CLEAR_GLAZE.name.zh}" aria-pressed="false"><span></span></button>`:'';
+ const dipButton=station==='glaze'?'<button type="button" class="glaze-dip" id="glaze-dip">整器浸釉</button>':'';
+ const paintMarkup=station==='paint'||station==='glaze'?`<div class="palette-label">${station==='glaze'?'选择釉色':'选择颜色'}</div><div class="paint-colors" role="group" aria-label="${station==='glaze'?'釉色与透明釉':'釉料与瓷白'}">${palette.map(m=>`<button type="button" class="paint-color ${m.index===paintDefault?'selected':''}" data-color="${m.index}" style="--paint:${m.hex}" title="${m.name.zh}" aria-label="${m.name.zh}" aria-pressed="${m.index===paintDefault}"><span></span></button>`).join('')}${clearButton}</div>${dipButton}<span class="color-name" id="color-name">${paintDefaultName}</span>`:'';
+ taskShell('editor',`第 ${state.level+1} 关 · ${setup.name} · 尝试 ${state.attempt}`,setup.title,setup.description,`<div class="editor-layout"><section class="work-area"><div class="board-top"><span class="board-label">你的瓷泥 · 正面</span><span id="work-status">已保存</span></div><div class="sculpt-canvas-wrap"><canvas id="sculpt-canvas" width="560" height="560" tabindex="0" aria-label="${setup.name}. Drag to ${setup.mode==='push'?'push clay':setup.mode==='cut'?'cut clay':setup.mode==='glaze'?'apply glaze':'paint clay'}. Compare with the separate reference picture."></canvas><span class="canvas-corner">亲手制作</span><button type="button" class="canvas-zoom" id="canvas-zoom" aria-label="复位画布缩放">1.0× · 滚轮放大</button></div></section><aside class="editor-reference"><div class="editor-views"><figure class="ref-zoom" role="button" tabindex="0" aria-label="放大查看订单参考图：${L(p.name)}"><figcaption>订单参考图</figcaption><canvas id="editor-target" class="target-preview" width="224" height="224" aria-hidden="true"></canvas><span class="ref-zoom-hint">点击放大</span></figure>${touchUI()?'<figure class="loupe-preview" data-tool="' + setup.mode + '"><figcaption>放大镜</figcaption><canvas class="tool-loupe" id="tool-loupe" width="192" height="192" aria-hidden="true"></canvas></figure>':''}</div><details class="editor-more"><summary>工具说明</summary><h3>${L(p.name)}</h3><p>${L(p.task)}</p><div class="maker-tip station-note"><b>${setup.name}</b><p>${setup.note}</p></div><p class="guide-note" id="tool-hint">对照参考图，观察形状与花纹。</p></details><div class="editor-tools"><div class="tool-row"><span class="station-tool" data-station-tool="${setup.mode}">${setup.tool}</span><button class="small-tool" id="undo-stroke" title="撤销" aria-label="Undo stroke">↶</button><button class="small-tool" id="redo-stroke" title="Redo stroke" aria-label="Redo stroke">↷</button></div><div class="brush-row"><label for="brush-size">${setup.mode==='push'?'手掌宽度':'工具大小'}</label><input type="range" id="brush-size" min="${setup.min}" max="${setup.max}" value="${setup.size}"/><output id="brush-size-value">${setup.size}</output><span class="station-only">${setup.mode==='push'?'仅用于粗塑':'本站专用工具'}</span></div>${paintMarkup}</div></aside></div><div class="editor-bottom"><button class="primary-button" id="save-editor">保存并离开 <span>→</span></button><span>完成制作后先到窑炉烧制，再到交付台评分。</span></div>`, editorHints());
  // F″：说明收进右栏折叠区，画布优先。
  const more=$('task-body').querySelector('.editor-more');
  if(more){
@@ -333,19 +339,23 @@ syncPanelOpen();
   // 实时形状分（E017）：节流 200ms，别让玩家推完一整套还不知道差多少。
   const shapeReadout=document.createElement('div');
   shapeReadout.className='shape-readout';
-  shapeReadout.innerHTML='<span>形状</span><b>—</b>';
+  shapeReadout.innerHTML=`<span>${station==='glaze'?'釉层':'形状'}</span><b>—</b>`;
   (document.querySelector('.editor-tools')||document.querySelector('.editor-more')||document.querySelector('.editor-panel'))?.append(shapeReadout);
   let shapeAt=0;
   function tickShape(){
     const now=performance.now();
     if(now-shapeAt<200)return;
     shapeAt=now;
-    const shape=compareSculpture(state.piece.pixels,state.target).shape;
+    const shape=station==='glaze'?state.glazeCoverage()*100:compareSculpture(state.piece.pixels,state.target).shape;
     shapeReadout.querySelector('b').textContent=shape.toFixed(1)+'%';
     shapeReadout.classList.toggle('near',shape>=70);
   }
   tickShape();
- document.querySelectorAll('[data-color]').forEach(b=>{b.onclick=()=>{editor.setColor(Number(b.dataset.color));document.querySelectorAll('[data-color]').forEach(c=>{const on=c===b;c.classList.toggle('selected',on);c.setAttribute('aria-pressed',String(on));});$('color-name').textContent=b.getAttribute('aria-label')||'';};});
+ let glazeColor=siteGlaze;
+ document.querySelectorAll('[data-color]').forEach(b=>{b.onclick=()=>{const clear=b.dataset.color==='clear';const value=clear?siteGlaze:Number(b.dataset.color);editor.setColor(value);if(station==='glaze')glazeColor=value;document.querySelectorAll('[data-color]').forEach(c=>{const on=c===b;c.classList.toggle('selected',on);c.setAttribute('aria-pressed',String(on));});$('color-name').textContent=b.getAttribute('aria-label')||'';};});
+ // 整器浸釉（施釉台一档效果）：一次挂满，进 undo 栈，和手涂共用同一条撤销路径。
+ const dipBtn=$('glaze-dip');
+ if(dipBtn)dipBtn.onclick=()=>{if(!state.dipGlaze(glazeColor)){toast('先有器形，才能施釉。','deny');return;}editor.render();$('work-status').textContent='已施釉';sfx.shape('glaze');tickShape();save();};
  bindBrushSize($('brush-size'),editor);$('undo-stroke').onclick=()=>editor.undo();$('redo-stroke').onclick=()=>editor.redo();$('save-editor').onclick=closeTask;
  const toggles=document.createElement('div');toggles.className='editor-assists';const settings=[['guides','参考线',true,true],...(station==='wheel'?[['symmetric','对称塑形',state.stationLevel('clay')>1,true]]:[]),...(station==='carve'?[['protect','轮廓保护',true,state.stationLevel('carve')>=2]]:[]),...(station==='paint'?[['line','直线笔',false,state.stationLevel('paint')>=2],['mirror','镜像绘制',false,state.stationLevel('paint')>=3]]:[])];
  toggles.innerHTML=settings.map(([name,label,checked,enabled])=>`<label><input type="checkbox" data-assist="${name}" ${checked?'checked':''} ${enabled?'':'disabled'}/> ${label}${enabled?'':' · 升级解锁'}</label>`).join('');(document.querySelector('.editor-tools')||document.querySelector('.editor-more')).append(toggles);toggles.querySelectorAll('input').forEach(input=>input.onchange=()=>editor.setOption(input.dataset.assist,input.checked));mountStationInfo(station);
@@ -358,10 +368,15 @@ function openKiln(){
  if(!tutorialGate('kiln'))return;
  if(!state.hasClay){toast('请先到取泥台领取瓷泥。','deny');return;}
  if(!state.hasShape){toast('先到塑形台完成制胚，再来烧窑。','deny');return;}
- if(!state.hasPaint){toast('先到上色台完成彩绘，再来烧窑。','deny');return;}
+ if(!state.preFireReady){toast(state.pendingPreFire==='glaze'?'请先到施釉台施釉。':state.pendingPreFire==='underglaze'?'请先到上色台完成釉下彩。':'先到塑形台完成制胚，再来烧窑。','deny');return;}
  taskShell('kiln','提交前必经 · 瓷器窑炉','守住窑火，烧出好瓷',(touchUI()?'按住鼓风按钮升温，松开降温。让指针留在目标区间。':'固定 12 秒连续烧制：按住空格或按钮鼓风升温，松开降温。让指针留在漂移的火候带内——完美与成功区间累计越久，金币倍率越高。'), '<div class="kiln-layout"><div class="kiln-stage"><canvas id="kiln-canvas" aria-label="窑炉与实际作品的烧制特写"></canvas><span class="kiln-stage-caption">窑火 · 亲手烧制</span></div><section class="kiln-control"><div class="kiln-head"><span class="kiln-timer" id="kiln-timer">12.0<small>s</small></span><span class="kiln-band-label" id="kiln-band-label">火候带漂移中</span></div><div class="kiln-gauge-wrap"><svg class="kiln-gauge" viewBox="0 0 220 214" role="img" aria-label="火候判定扇环"><path class="kiln-track" d="'+kilnArc(-120,120,93,65)+'"/><path id="kiln-good-zone" class="kiln-good"/><path id="kiln-perfect-zone" class="kiln-perfect"/><g id="kiln-center"><line x1="110" y1="21" x2="110" y2="36"/></g><g id="kiln-needle"><line x1="110" y1="30" x2="110" y2="62"/><circle cx="110" cy="26" r="4"/></g></svg><div class="kiln-readout"><strong id="kiln-percent">0<small>%</small></strong><span id="kiln-grade" role="status" aria-live="polite">等待烧制</span></div></div><p class="kiln-note">第一次烧成后可再入窑试窑变：换一种釉料与窑位，只改釉色、不动分数。</p><div class="task-action-row"><button class="primary-button" id="fire-button">开始烧制</button><button class="secondary-button" id="stoke-button" disabled>按住鼓风 · 空格</button></div><div class="kiln-legend" id="kiln-legend"></div><div class="kiln-times" id="kiln-times"><div class="kiln-time grade-perfect"><span>完美</span><i><em id="kiln-fill-perfect"></em></i><b id="kiln-time-perfect">0.0s</b></div><div class="kiln-time grade-good"><span>成功</span><i><em id="kiln-fill-good"></em></i><b id="kiln-time-good">0.0s</b></div><div class="kiln-time grade-plain"><span>一般</span><i><em id="kiln-fill-fair"></em></i><b id="kiln-time-fair">0.0s</b></div></div><p class="kiln-caption" id="kiln-caption"></p></section></div>', (touchUI()?'按住鼓风 · 松开降温 · 退出面板会暂停烧制':'按住空格或按钮鼓风 · 松开降温 · 退出面板会暂停烧制'));
  activeTask.preview=createKilnPreview($('kiln-canvas'),state);
- $('fire-button').onclick=()=>{syncClocks();if(state.kilnResult){closeTask();return;}if(state.fire()){releaseStoke();sound('fire');save();updateKiln();$('stoke-button').focus({preventScroll:true});}}; const stoke=$('stoke-button');
+ $('fire-button').onclick=()=>{syncClocks();
+  // 三态：复烧定色（工序必需）→ 首次入窑 → 已烧成关掉面板。
+  if(state.kilnResult&&!state.refirePending){closeTask();return;}
+  const started=state.refirePending?state.refire():state.fire();
+  if(started){releaseStoke();sound('fire');save();updateKiln();$('stoke-button').focus({preventScroll:true});}
+ }; const stoke=$('stoke-button');
  stoke.onpointerdown=e=>{if(e.button!==0||!e.isPrimary)return;e.preventDefault();stoke.setPointerCapture(e.pointerId);changeStoke('pointer',true);};
  const releasePointer=()=>changeStoke('pointer',false);
  stoke.onpointerup=stoke.onpointercancel=stoke.onlostpointercapture=stoke.onpointerleave=releasePointer;
@@ -369,7 +384,18 @@ function openKiln(){
  stoke.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!e.repeat)changeStoke('enter',true);}};
  stoke.onkeyup=e=>{if(e.key==='Enter'){e.preventDefault();changeStoke('enter',false);}};
  stoke.onblur=()=>{changeStoke('enter',false);};
- mountStationInfo('kiln');mountRefire();updateKiln();
+ mountStationInfo('kiln');mountRefire();mountCraftRefire();updateKiln();
+}
+// 釉上彩复烧（工序必需）：和窑变不是一条路 —— 不选框、不换色、不掷骰子，只把釉上彩烧定在釉面上。
+function mountCraftRefire(){
+ const host=document.querySelector('.kiln-control');if(!host)return;
+ const existing=host.querySelector('.kiln-refire.craft-refire');
+ if(!state.refirePending){existing?.remove();return;}
+ if(existing)return;
+ const block=document.createElement('div');
+ block.className='kiln-refire craft-refire';
+ block.innerHTML=`<span class="board-label">釉上彩 · 复烧定色 · 0 币</span><p class="kiln-refire-note">釉上彩已经画好：再烧一次把颜色烧进釉面，就能交付了。这次复烧不改分数，也不换釉色。</p>`;
+ const caption=host.querySelector('.kiln-caption');host.insertBefore(block,caption||null);
 }
 // 窑变（v1.2）：第一次烧完才出现。每件最多两次，第二次 0 币、火候带收窄，只改外观不改分数。
 function mountRefire(){
@@ -418,22 +444,27 @@ function updateKiln(){
  $('stoke-button').disabled=!k;
  $('stoke-button').classList.toggle('active',!!k?.stoking);
  $('stoke-button').textContent=k?.stoking?'鼓风中… · 松开':touchUI()?'按住鼓风':'按住鼓风 · 空格';
- const fire=$('fire-button');$('stoke-button').hidden=!k;fire.hidden=!!k;fire.disabled=!!k;fire.textContent=result?'完成 · 返回工坊':k?'烧制中…':'开始烧制';
- if(result)fire.focus();
- mountRefire();
+ const fire=$('fire-button');$('stoke-button').hidden=!k;fire.hidden=!!k;fire.disabled=!!k;fire.textContent=k?'烧制中…':result?(state.refirePending?'开始复烧':'完成 · 返回工坊'):'开始烧制';
+ if(result&&!state.refirePending)fire.focus();
+ mountRefire();mountCraftRefire();
 }
 function openReview(){if(!tutorialGate('serve'))return;
- if(nearest?.id!=='serve')return;if(!state.canWork){openJourney();return;}if(!state.hasClay){toast('先带上你制作的瓷器，再到这里评分。','deny');return;}if(!state.hasShape||!state.hasPaint){toast('请先完成制胚与彩绘，再烧制提交。');return;}
- taskShell('review',`${state.sceneInfo.name} · 第 ${state.level+1} 关`,'看看这件作品吧','评分由形状 65% 和上色 35% 组成。达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。',`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
+ if(nearest?.id!=='serve')return;if(!state.canWork){openJourney();return;}if(!state.hasClay){toast('先带上你制作的瓷器，再到这里评分。','deny');return;}if(!state.hasShape||!state.preFireReady){toast(state.pendingPreFire==='glaze'?'请先到施釉台施釉，再烧制提交。':state.pendingPreFire==='underglaze'?'请先到上色台完成釉下彩，再烧制提交。':'请先完成制胚与施釉，再烧制提交。');return;}
+ taskShell('review',`${state.sceneInfo.name} · 第 ${state.level+1} 关`,'看看这件作品吧',(state.craft==='monochrome'?'这一单是单色釉：只看形制，不评彩绘。':state.craft==='onglaze'?'这一单是釉上彩：先烧成釉面，画完釉上彩再入窑复烧定色。评分由形状 65% 和上色 35% 组成。':'评分由形状 65% 和上色 35% 组成。')+'达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。',`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
  $('keep-working').onclick=closeTask;$('confirm-review').onclick=submit;
  if(state.canRefire()){const note=document.createElement('p');note.className='kiln-note';note.textContent='还想试窑变：回窑炉再烧一次即可，只改釉色、不动分数。';document.querySelector('.review-pair')?.after(note);}
- if(!state.canSubmit){$('confirm-review').disabled=true;$('confirm-review').textContent=state.kiln?'请先完成烧制':'请先到窑炉烧制';}
+ if(!state.canSubmit){$('confirm-review').disabled=true;$('confirm-review').textContent=state.kiln?'请先完成烧制':state.refirePending?'请先到窑炉复烧定色':'请先到窑炉烧制';}
  mountStationInfo('serve');
 }
 function submit(){
  syncClocks();const result=state.submit();if(!result.valid){if(result.reason==='firing-required')toast('请先到窑炉完成烧制，再提交作品。','deny');return;}save();sound(result.earned?'coin':'fail');
  const next=result.practice||state.sceneComplete?'前往贴画台':result.passed?'查看下一关':'再试一次';
- taskShell('result',`${SCENES[result.scene].name} · ${result.practice?'非遗体验课':`第 ${result.level} 关`}`,result.passed?'作品通过啦！':'再完善一点，就更好了',result.passed?'本次得分与硬币已保存。':'本关需要达到 80%。这次获得的硬币保留，领取新瓷泥后继续尝试。',`<div class="result-layout"><div class="result-images"><figure><img src="${thumbnail(result.pixels,336)}" alt="提交的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[result.design]}" alt="参考作品"/><figcaption>订单参考</figcaption></figure></div><div class="score-card ${result.passed?'pass':'fail'}"><span class="score-label">相似度</span><strong>${result.score.toFixed(1)}<small>%</small></strong><b>${result.passed?'已通过':'未通过 · 重新尝试'}</b><p>通关标准 80%</p></div></div><details class="settlement-details" open><summary>结算详情</summary><div class="score-detail"><span>形状 · 权重 65%</span><b>${result.shape.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.shape}%"></span></div><div class="score-detail"><span>上色 · 权重 35%</span><b>${result.paint.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.paint}%"></span></div>${result.kiln?`<div class="kiln-verdict grade-${result.kiln.grade}">火候 ${result.kiln.label} · 金币 ×${result.kiln.multiplier}</div>`:''}${result.kiln?.variant?`<div class="kiln-variant ${result.kiln.variant.failed?'failed':''}">窑变 · ${result.kiln.variant.glaze}釉 · 稀有度 ${ratingLabel(result.kiln.variant.rarity)}${result.kiln.variant.failed?'（这一窑没烧住，颜色留了第一次的）':''}</div>`:''}<div class="reward-breakdown"><span>基础奖励 <b>${result.baseEarned}</b> 币</span><span>火候加成 <b>+${result.kilnBonus}</b> 币</span><span>交付台加成 <b>+${result.serveBonus}</b> 币</span><span>效率奖励 <b>+${result.efficiencyBonus}</b> 币</span><span>首次通关 <b>+${result.firstPassBonus}</b> 币</span></div><div class="efficiency-result"><b>${result.efficiency.qualified?'效率达标 · +20%':'原有收益完整保留'}</b><span>效率用时 ${formatElapsed(result.efficiency.elapsedMs)} / 05:00</span></div></details><div class="earnings-banner"><b>+${result.earned} <small>硬币</small></b><span>当前余额 ${state.money} 币 · 本场景 ${state.scenePassed}/${ORDERS_PER_SCENE} 关</span></div><div class="task-action-row"><button class="primary-button" id="result-next">${next} <span>→</span></button></div>`);
+ // 逐工序细分：形制/上色两个总项保留原样，后面按工序各加一行（没有这道工序的单不显示）。
+ const layers=result.layers||{};
+ const layerLabel={underglaze:'釉下彩 · 纹样召回',glaze:'釉层覆盖',onglaze:'釉上彩 · 纹样召回'};
+ const layerRows=['underglaze','glaze','onglaze'].map(step=>Number.isFinite(layers[step])?`<div class="score-detail layer-detail"><span>${layerLabel[step]}</span><b>${layers[step].toFixed(1)}%</b></div><div class="score-meter layer-meter"><span style="width:${layers[step]}%"></span></div>`:'').join('');
+ const scoreRows=`<div class="score-detail"><span>${result.shapeOnly?'形制 · 单色釉只看形制':'形状 · 权重 65%'}</span><b>${result.shape.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.shape}%"></span></div>${result.shapeOnly||!Number.isFinite(result.paint)?'':`<div class="score-detail"><span>上色 · 权重 35%</span><b>${result.paint.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.paint}%"></span></div>`}${layerRows}`;
+ taskShell('result',`${SCENES[result.scene].name} · ${result.practice?'非遗体验课':`第 ${result.level} 关`}`,result.passed?'作品通过啦！':'再完善一点，就更好了',result.passed?'本次得分与硬币已保存。':'本关需要达到 80%。这次获得的硬币保留，领取新瓷泥后继续尝试。',`<div class="result-layout"><div class="result-images"><figure><img src="${thumbnail(result.pixels,336)}" alt="提交的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[result.design]}" alt="参考作品"/><figcaption>订单参考</figcaption></figure></div><div class="score-card ${result.passed?'pass':'fail'}"><span class="score-label">相似度</span><strong>${result.score.toFixed(1)}<small>%</small></strong><b>${result.passed?'已通过':'未通过 · 重新尝试'}</b><p>通关标准 80%</p></div></div><details class="settlement-details" open><summary>结算详情</summary>${scoreRows}${result.kiln?`<div class="kiln-verdict grade-${result.kiln.grade}">火候 ${result.kiln.label} · 金币 ×${result.kiln.multiplier}</div>`:''}${result.kiln?.variant?`<div class="kiln-variant ${result.kiln.variant.failed?'failed':''}">窑变 · ${result.kiln.variant.glaze}釉 · 稀有度 ${ratingLabel(result.kiln.variant.rarity)}${result.kiln.variant.failed?'（这一窑没烧住，颜色留了第一次的）':''}</div>`:''}<div class="reward-breakdown"><span>基础奖励 <b>${result.baseEarned}</b> 币</span><span>火候加成 <b>+${result.kilnBonus}</b> 币</span><span>交付台加成 <b>+${result.serveBonus}</b> 币</span><span>效率奖励 <b>+${result.efficiencyBonus}</b> 币</span><span>首次通关 <b>+${result.firstPassBonus}</b> 币</span></div><div class="efficiency-result"><b>${result.efficiency.qualified?'效率达标 · +20%':'原有收益完整保留'}</b><span>效率用时 ${formatElapsed(result.efficiency.elapsedMs)} / 05:00</span></div></details><div class="earnings-banner"><b>+${result.earned} <small>硬币</small></b><span>当前余额 ${state.money} 币 · 本场景 ${state.scenePassed}/${ORDERS_PER_SCENE} 关</span></div><div class="task-action-row"><button class="primary-button" id="result-next">${next} <span>→</span></button></div>`);
  activeTask.result=result;$('result-next').onclick=()=>{if(result.practice||state.sceneComplete)openJourney();else openBrief();};
  // 一次性奖励（目前是图鉴集齐一站）：通过即刻发放，卡片里给一行说明。
  const granted=state.claimRewards();
@@ -628,7 +659,7 @@ function requestNewGame(){
  $('cancel-new').onclick=closeTask;$('confirm-new').onclick=()=>{state=new SculptureChallenge();started=true;closeOverlay($('welcome'));updateUI();opening.show(true);started=false;closeTask();};
 }
 function confetti(){for(let i=0;i<25;i++){const e=document.createElement('div');e.className='confetti';e.style.cssText=`left:60%;top:40%;background:${['#315fa9','#e1bc76','#d5a0ba'][i%3]};--dx:${Math.cos(i*2.4)*(100+i*7)}px;--dy:${140+Math.sin(i*7)*140}px;animation-delay:${i*.02}s`;$('app').append(e);setTimeout(()=>e.remove(),3000);}}
-function stationMessage(id){return {clay:'领取完整瓷泥',wheel:'推压瓷泥，调整形状',carve:'用刻刀去除多余瓷泥',paint:state.fired?'烧成后补绘釉色':'选择颜色，亲手绘制',kiln:state.kilnResult?'查看火候结果':state.kiln?'继续烧制瓷器':(touchUI()?'烧制瓷器 · 按住鼓风':'烧制瓷器 · 按住空格鼓风'),serve:state.canWork?'提交作品并评分':'购买贴画与制作成品',cabinet:'整理本站展示柜'}[id];}
+function stationMessage(id){return {clay:'领取完整瓷泥',wheel:'推压瓷泥，调整形状',carve:'用刻刀去除多余瓷泥',paint:state.fired?(state.refirePending?'在釉面上画釉上彩':'烧成后补绘釉上彩'):'选择颜色，亲手绘制',glaze:state.hasGlaze?'釉层已挂满，可局部补釉':'整器浸釉，或局部补釉',kiln:state.refirePending?'复烧定色 · 把釉上彩烧住':state.kilnResult?'查看火候结果':state.kiln?'继续烧制瓷器':(touchUI()?'烧制瓷器 · 按住鼓风':'烧制瓷器 · 按住空格鼓风'),serve:state.refirePending?'复烧之后才能交付':state.canWork?'提交作品并评分':'购买贴画与制作成品',cabinet:'整理本站展示柜'}[id];}
 function bindBrushSize(slider, editor) {
  bindRotatedRange(slider,()=>{
   editor.setRadius(slider.value);
@@ -662,7 +693,7 @@ function bindRotatedRange(slider,onInput) {
  };
 }
 
-function openStation(id){if(activeTask||helpOpen||!started)return;const access=state.stationAccess(id);if(!access.allowed){guidance.deny(access);if(!touchUI()||!document.documentElement.hasAttribute('data-phone'))toast(access.reason,'deny');return;}sound();if(id==='cabinet'){openCabinet();return;}if(!state.canWork){openJourney();return;}({clay:openSupply,wheel:()=>openEditor('wheel'),carve:()=>openEditor('carve'),paint:()=>openEditor('paint'),kiln:openKiln,serve:openReview,cabinet:openCabinet})[id]();}
+function openStation(id){if(activeTask||helpOpen||!started)return;const access=state.stationAccess(id);if(!access.allowed){guidance.deny(access);if(!touchUI()||!document.documentElement.hasAttribute('data-phone'))toast(access.reason,'deny');return;}sound();if(id==='cabinet'){openCabinet();return;}if(!state.canWork){openJourney();return;}({clay:openSupply,wheel:()=>openEditor('wheel'),carve:()=>openEditor('carve'),paint:()=>openEditor('paint'),glaze:()=>openEditor('glaze'),kiln:openKiln,serve:openReview,cabinet:openCabinet})[id]();}
 window.addEventListener('keydown',e=>{
  const key=e.key.toLowerCase();
  // 灯箱等 <dialog> 打开时让浏览器自己处理 Esc，避免顺手把下层面板一起关掉。

@@ -197,12 +197,13 @@ export const PATTERNS = [
   task: {zh: "做一只平底盘，画规整的同心圈。", en: "Make a flat plate and print it with even concentric rings."},
   hint: {zh: "盘面是正圆，圈线等距。", en: "A true circle; space the rings evenly."},
   // 全作唯一的俯视构图：厂瓷盘的机器感就是正圆加等距同心圈，没有一点手抖的余地。
+  // 釉上彩单直接写材料号（7=釉上朱红、8=釉上翠绿）：这些色只在第一次烧成后画，targetPixel 原样保留。
   strokes: [
    {"shape":"ellipse","cx":50,"cy":50,"rx":39,"ry":39,"color":1},
-   {"shape":"ring","cx":50,"cy":50,"r":34,"thickness":2.6,"color":2},
-   {"shape":"ring","cx":50,"cy":50,"r":27.5,"thickness":2,"color":2},
-   {"shape":"ring","cx":50,"cy":50,"r":12,"thickness":1.8,"color":2},
-   {"shape":"ellipse","cx":50,"cy":50,"rx":6,"ry":6,"color":2},
+   {"shape":"ring","cx":50,"cy":50,"r":34,"thickness":2.6,"color":7},
+   {"shape":"ring","cx":50,"cy":50,"r":27.5,"thickness":2,"color":8},
+   {"shape":"ring","cx":50,"cy":50,"r":12,"thickness":1.8,"color":7},
+   {"shape":"ellipse","cx":50,"cy":50,"rx":6,"ry":6,"color":8},
    {"shape":"ellipse","cx":50,"cy":50,"rx":2.6,"ry":2.6,"color":1}
   ]
  },
@@ -217,15 +218,16 @@ export const PATTERNS = [
   task: {zh: "做直筒撇口瓶，画花枝与一只鸟。", en: "Make a trumpet-mouthed cylinder vase with a branch, blossoms and a bird."},
   hint: {zh: "花在左，鸟在右上。", en: "Flowers left, bird high on the right."},
   // 花鸟构图左右不对称，但器形轮廓严格对称——推泥只能对称走，纹样可以偏心。
+  // 釉上彩单：枝、鸟、口沿与足线用 7（朱红），三朵花与叶用 8（翠绿），都画在烧成的釉面上。
   strokes: [
    {"shape":"poly","points":[[34,14],[66,14],[62,20],[60,26],[70,32],[70,70],[66,78],[66,86],[34,86],[34,78],[30,70],[30,32],[40,26],[38,20]],"color":1},
-   {"shape":"rect","x":38,"y":15.5,"w":24,"h":2.2,"color":2},
-   {"shape":"arc","cx":56,"cy":62,"r":18,"from":195,"to":275,"thickness":2.8,"color":2},
-   {"shape":"poly","points":[[50,33],[54,32],[57,34],[63,34],[66,35],[64,39],[58,40],[55,43],[52,42],[54,38],[49,37]],"color":2},
-   {"shape":"dots","cx":42,"cy":50,"radius":3.2,"count":3,"spread":14,"color":2},
+   {"shape":"rect","x":38,"y":15.5,"w":24,"h":2.2,"color":7},
+   {"shape":"arc","cx":56,"cy":62,"r":18,"from":195,"to":275,"thickness":2.8,"color":8},
+   {"shape":"poly","points":[[50,33],[54,32],[57,34],[63,34],[66,35],[64,39],[58,40],[55,43],[52,42],[54,38],[49,37]],"color":7},
+   {"shape":"dots","cx":42,"cy":50,"radius":3.2,"count":3,"spread":14,"color":8},
    {"shape":"dots","cx":42,"cy":50,"radius":1.2,"count":3,"spread":14,"color":1},
-   {"shape":"ellipse","cx":62,"cy":56,"rx":5,"ry":3,"color":2},
-   {"shape":"rect","x":40,"y":80,"w":20,"h":2.4,"color":2}
+   {"shape":"ellipse","cx":62,"cy":56,"rx":5,"ry":3,"color":8},
+   {"shape":"rect","x":40,"y":80,"w":20,"h":2.4,"color":7}
   ]
  },
  {

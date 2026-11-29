@@ -5,12 +5,20 @@ import {freshTutorial,completedTutorial,tutorialInfo,nextTutorialStep,tutorialAl
 import {WORKBENCH_IDS,UPGRADE_COSTS,freshWorkshopLevels,restoreWorkshopLevels,FIRE_DURATION,FIRE_HEAT_RATE,FIRE_COOL_RATE,FIRE_START_HEAT,fireBand,fireGrade,fireRatio,fireSeed,createFireDrift,orderIncome,EFFICIENCY_LIMIT_MS} from './workshop.js';
 import {V12} from './assets/data/v12.js';
 import {PATTERN_BY_ID,patternFor,patternsOfScene} from './assets/data/patterns.js';
-import {MATERIALS,glazeIndexForSite,isGlaze} from './assets/data/materials.js';
+import {MATERIALS,glazeIndexForSite,materialStep,isGlaze} from './assets/data/materials.js';
+import {craftOf,CRAFTS,paintMaterialFor} from './assets/data/orders.js';
 import {offlineSettlement} from './gallery.js';
 import {pendingRewards} from './rewards.js';
 export const THUMB_SIZE = V12.showcase.thumb;
 export const THUMB_LEN = THUMB_SIZE * THUMB_SIZE;
 export const PASS_SCORE = 80;
+// 工序完成阈值：釉层覆盖 90% 才算施过釉；彩绘对本单主色的召回 60% 才算画好了。
+export const GLAZE_COVERAGE = .9;
+export const PAINT_RECALL = .6;
+// 整器浸釉的档位差：一档只挂到器身上，口沿与圈足留一线白（真实工序也要擦圈足），二档起连边一起挂满。
+// 留白按器形包围盒的上下各 DIP_RIM_ROWS 行算，器形太矮（不足 12 行）就不留，免得一档永远浇不上釉。
+// 只留 1 行是有意的：釉层要盖住九成才算施过釉，留宽了短器形会掉到 90% 以下，一档变成「永远施不好」。
+export const DIP_RIM_ROWS = 1;
 // Firing is one continuous, twelve-second stoking beat: hold to heat, release to
 // cool, and bank as much time as possible inside the drifting good/perfect band.
 export const KILN_SECONDS = FIRE_DURATION;
@@ -90,10 +98,12 @@ export function strokePixel(strokes,x,y){
  for(const s of strokes)if(strokeHit(s,x,y))color=s.color;
  return color;
 }
-export function targetPixel(id,x,y,glaze=glazeIndexForSite(PATTERN_BY_ID[id]?.scene??0)){
+// 目标里的「彩绘主色」按这一单的工艺来：釉下彩是钴料、釉上彩是朱红、单色釉就是本站釉色。
+// 体验课没有登记工艺，主色仍是本站釉色（见 orders.js paintMaterialFor）。
+export function targetPixel(id,x,y,paint=paintMaterialFor(id,PATTERN_BY_ID[id]?.scene??0)){
  let shape=false,color=1;
  const pattern=PATTERN_BY_ID[id];
- if(pattern){const v=strokePixel(pattern.strokes,x,y);return v===2?glaze:v;}
+ if(pattern){const v=strokePixel(pattern.strokes,x,y);return v===2?paint:v;}
  if(id==='band-pot'){
   const r=y<31?14:y<53?14+15*Math.sin((y-31)/22*Math.PI/2):29*Math.sqrt(Math.max(0,1-((y-53)/43)**2));
   shape=y>=19&&y<=84&&Math.abs(x-50)<=r;if(y>=54&&y<=66)color=2;
@@ -110,9 +120,9 @@ export function targetPixel(id,x,y,glaze=glazeIndexForSite(PATTERN_BY_ID[id]?.sc
   shape=ellipse(x,y,50,56,31,31)||rect(x,y,39,18,61,36);
   if(y>=38&&y<=77&&((x>=33&&x<=43)||(x>=57&&x<=67)))color=2;
  }
- return shape?(color===2?glaze:color):0;
+ return shape?(color===2?paint:color):0;
 }
-export function createTarget(id,scene=null){if(!DESIGNS[id]&&!PATTERN_BY_ID[id])throw new Error('Unknown sculpture preset');const glaze=glazeIndexForSite(scene??(PATTERN_BY_ID[id]?.scene??0)),pixels=new Uint8Array(SIZE*SIZE);for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)pixels[y*SIZE+x]=targetPixel(id,(x+.5)/SIZE*100,(y+.5)/SIZE*100,glaze);return pixels;}
+export function createTarget(id,scene=null){if(!DESIGNS[id]&&!PATTERN_BY_ID[id])throw new Error('Unknown sculpture preset');const paint=paintMaterialFor(id,scene??(PATTERN_BY_ID[id]?.scene??0)),pixels=new Uint8Array(SIZE*SIZE);for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)pixels[y*SIZE+x]=targetPixel(id,(x+.5)/SIZE*100,(y+.5)/SIZE*100,paint);return pixels;}
 export function makeBlank(){
  const pixels=new Uint8Array(SIZE*SIZE);
  // The same full lump is supplied for every design. It contains no target geometry.
@@ -122,7 +132,16 @@ export function makeBlank(){
  }
  return pixels;
 }
-export const STATION_TOOLS={wheel:'push',carve:'cut',paint:'paint'};
+// 每张台的默认工具：釉层单独一笔（写进 piece.glaze，不写 pixels）。
+export const STATION_TOOLS={wheel:'push',carve:'cut',paint:'paint',glaze:'glaze'};
+// 施釉不写 pixels（釉层是独立掩模），但成品图、结算图、展示柜瓷牌都要看到釉色：
+// 瓷白像素按同位置的釉料着色，已上彩的像素保持颜料色。
+export function glazedPixels(pixels,glaze){
+ if(!glaze)return pixels.slice();
+ const out=pixels.slice();
+ for(let i=0;i<out.length;i++)if(out[i]===1&&glaze[i])out[i]=glaze[i];
+ return out;
+}
 function rowBounds(pixels,row,horizontal=true){
  const at=a=>horizontal?pixels[row*SIZE+a]:pixels[a*SIZE+row];
  let left=0,right=SIZE-1;while(left<SIZE&&!at(left))left++;while(right>=left&&!at(right))right--;
@@ -229,7 +248,8 @@ export function pushClay(pixels,x0,y0,x1,y1,radius=18,grab=undefined,options={})
  }
  for(let i=0;i<pixels.length;i++)if(pixels[i]!==before[i]){changed=true;break;}return changed;
 }
-export function applyBrush(pixels,x0,y0,x1,y1,radius,tool,color=2){
+// gate：只在「有器形」的像素上下笔（施釉用）；tool==='glaze' 是覆盖式写入，不看旧值。
+export function applyBrush(pixels,x0,y0,x1,y1,radius,tool,color=2,gate=null){
  if(!Number.isFinite(x0+y0+x1+y1+radius)||radius<=0)return false;
  const left=Math.max(0,Math.floor(Math.min(x0,x1)-radius)),right=Math.min(SIZE-1,Math.ceil(Math.max(x0,x1)+radius));
  const top=Math.max(0,Math.floor(Math.min(y0,y1)-radius)),bottom=Math.min(SIZE-1,Math.ceil(Math.max(y0,y1)+radius));
@@ -237,21 +257,63 @@ export function applyBrush(pixels,x0,y0,x1,y1,radius,tool,color=2){
  for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
   const t=length?Math.max(0,Math.min(1,((x+.5-x0)*vx+(y+.5-y0)*vy)/length)):0;
   if((x+.5-(x0+t*vx))**2+(y+.5-(y0+t*vy))**2>radius*radius)continue;
-  const i=y*SIZE+x,old=pixels[i],next=tool==='cut'?0:tool==='add'?(old||1):old?color:0;
+  const i=y*SIZE+x;if(gate&&!gate[i])continue;
+  const old=pixels[i],next=tool==='glaze'?color:tool==='cut'?0:tool==='add'?(old||1):old?color:0;
   if(next!==old){pixels[i]=next;changed=true;}
  }
  return changed;
 }
-export function compareSculpture(actual,target){
+// options.classes：只评这些材料类别（空数组 = 不评彩绘，权重全部落到形制上，单色釉单用）。
+export function compareSculpture(actual,target,options={}){
  let intersection=0,union=0,missing=0,excess=0;
  const expected=new Uint32Array(PALETTE.length),predicted=new Uint32Array(PALETTE.length),correct=new Uint32Array(PALETTE.length);
  for(let i=0;i<target.length;i++){const a=actual[i]||0,b=target[i];if(a||b)union++;if(a&&b)intersection++;if(a&&!b)excess++;if(b&&!a)missing++;if(b)expected[b]++;if(a)predicted[a]++;if(a===b&&b)correct[b]++;}
  const shape=union?intersection/union*100:0;
- let paint=0,classes=0;for(let c=1;c<PALETTE.length;c++)if(expected[c]||predicted[c]){paint+=(2*correct[c]/(expected[c]+predicted[c]))*100;classes++;}
- paint=classes?paint/classes:0;
+ const only=Array.isArray(options.classes)?new Set(options.classes):null;
+ let paint=0,classes=0;for(let c=1;c<PALETTE.length;c++){if(only&&!only.has(c))continue;if(expected[c]||predicted[c]){paint+=(2*correct[c]/(expected[c]+predicted[c]))*100;classes++;}}
+ paint=classes?paint/classes:only?shape:0;
  const raw=shape*.65+paint*.35;
  // Floor the displayed tenth so a failing 79.99 cannot look like a passing 80.
- return {score:Math.floor(raw*10+1e-8)/10,shape:Math.floor(shape*10+1e-8)/10,paint:Math.floor(paint*10+1e-8)/10,passed:raw+1e-9>=PASS_SCORE,missing,excess};
+ const round=value=>Math.floor(value*10+1e-8)/10;
+ // 逐工序细分（结算卡用）：复用同一份 expected/predicted/correct，按材料所属工序各算一个召回。
+ // 形制分就是轮廓 IoU；釉下彩/釉上彩只看各自那道工序的材料；釉层覆盖得从釉层掩模算，推不出来。
+ const layers={shape:round(shape),underglaze:null,glaze:null,onglaze:null};
+ for(const step of ['underglaze','onglaze']){
+  let sum=0,count=0;
+  for(let c=1;c<PALETTE.length;c++){
+   if(only&&!only.has(c))continue;
+   if(materialStep(c)!==step)continue;
+   if(!expected[c]&&!predicted[c])continue;
+   sum+=(2*correct[c]/(expected[c]+predicted[c]))*100;count++;
+  }
+  layers[step]=count?round(sum/count):null;
+ }
+ if(options.glaze&&options.glaze.length===actual.length){
+  let shapePixels=0,covered=0;
+  // 釉层只挂在瓷白器形上（彩绘处本来就没釉），分母与 glazeCoverage() 保持同一口径。
+  for(let i=0;i<actual.length;i++)if(actual[i]===1){shapePixels++;if(options.glaze[i])covered++;}
+  layers.glaze=shapePixels?round(covered/shapePixels*100):0;
+ }
+ return {score:round(raw),shape:round(shape),paint:round(paint),passed:raw+1e-9>=PASS_SCORE,missing,excess,layers};
+}
+// 釉层掩模进存档用「值x长度」游程压缩，例如 "0x40;3x120"。坏数据一律回落全 0，绝不连累整份存档。
+export function packMask(mask){
+ const parts=[];let i=0;
+ while(i<mask.length){let j=i+1;while(j<mask.length&&mask[j]===mask[i])j++;parts.push(`${mask[i]}x${j-i}`);i=j;}
+ return parts.join(';');
+}
+export function unpackMask(text,length){
+ const out=new Uint8Array(length);
+ if(typeof text!=='string')return out;
+ let at=0;
+ for(const part of text.split(';')){
+  const m=/^(\d{1,3})x(\d{1,7})$/.exec(part);
+  if(!m)return new Uint8Array(length);
+  const value=Number(m[1]),run=Number(m[2]);
+  if(value>=PALETTE.length||run<1||at+run>length)return new Uint8Array(length);
+  out.fill(value,at,at+run);at+=run;
+ }
+ return at===length?out:new Uint8Array(length);
 }
 // v1.2 新字段全部可选：任何一项不合法只回落到缺省值，绝不把整份存档判死。
 const signTier=v=>Number.isSafeInteger(v)&&v>=0&&v<=3?v:null;
@@ -316,9 +378,12 @@ export class SculptureChallenge {
  constructor({tutorial=true}={}){this.tutorial=tutorial?freshTutorial():completedTutorial();this.scene=0;this.phase='levels';this.level=0;this.attempt=1;this.money=0;this.delivered=0;this.submissions=0;this.results=[];this.collection=[];this.workshopLevels=freshWorkshopLevels();this.shelf=[0,0,0,0];this.clock={lastAt:Date.now()};this.gallery=[0,0,0,0];this.pieces=[];this.claimed=[];this.lastRewards=[];this.kiln=null;this.cabinet=Array.from({length:4},()=>({level:V12.cabinet.baseLevel,slots:Array(SLOT_COUNT).fill(null)}));this.cabinetSkins=[false,false,false,false];this.revision=0;this.newPiece();}
  get tutorialStep(){return tutorialInfo(this.tutorial);}
  advanceTutorial(action){this.tutorial=nextTutorialStep(this.tutorial,action);}
- // 从菜单重看教学：手上还没有作品就回到第 1 步；已经有瓷泥/造型/彩绘/烧成，就从对应的下一步开始，
- // 否则为了看第一步得先重做（甚至重领瓷泥），会把进行中的作品冲掉。
- restartTutorial(){const step=!this.hasClay?'move':!this.hasShape?'wheel':!this.hasPaint?'paint':this.fired?'serve':'kiln';this.tutorial={status:'active',step};return this.tutorialStep;}
+ // 重看教学：手上还没有作品就回到第 1 步；已经有瓷泥/造型/工序进度，就从对应的下一步开始。
+ restartTutorial(){
+  const pending=!this.hasClay?'move':!this.hasShape?'wheel':this.pendingStep;
+  const step=pending==='underglaze'||pending==='onglaze'?'paint':pending||(this.fired?'serve':'kiln');
+  this.tutorial={status:'active',step};return this.tutorialStep;
+ }
  allowsStation(station){return tutorialAllows(this.tutorial,station);}
  // 只用鼠标的玩家没有 WASD：给一个可点入口，跳过「先走动」直接去取泥台。
  skipWalkthrough(){
@@ -392,16 +457,27 @@ export class SculptureChallenge {
   if(!this.allowsStation(id))return deny(this.tutorialStep.copy,this.nextStation(),'tutorial');
   if(id==='clay')return {allowed:true,reason:'领取瓷泥',next:id};
   if(!this.hasClay)return deny('请先到取泥台领取瓷泥。','clay');
-  if(['wheel','carve','paint'].includes(id)){
+  if(['wheel','carve','paint','glaze'].includes(id)){
+   // 单色釉单没有彩绘工序：上色台直接指去施釉台，别让玩家在空色板上找颜色。
+   if(id==='paint'&&this.craft==='monochrome')return deny('这一单是单色釉，不用上彩；直接去施釉台。','glaze');
+   // 釉上彩单的彩绘工序排在第一次烧成之后：烧成前先去施釉，别让玩家在生坯上画釉上彩。
+   if(id==='paint'&&this.refireRequired&&!this.kilnResult)return deny('这一单是釉上彩：先施釉烧成，再在瓷器上画。','glaze');
    const lock=this.stationLock(id);
    if(lock==='fired')return deny('作品已烧成，请前往交付台。','serve');
+   if(lock==='refired')return deny('釉上彩已复烧定色，请前往交付台。','serve');
    if(lock==='painted')return deny('作品已上色；重新塑形需领取新瓷泥。','clay');
    if(lock==='shape')return deny('请先到塑形台完成制胚。','wheel');
   }
   if(['kiln','serve'].includes(id)){
    if(!this.hasShape)return deny('请先到塑形台完成制胚。','wheel');
-   if(!this.hasPaint)return deny('请先到彩绘台完成上色。','paint');
+   // 提示指向真正缺的那一步，不再笼统地说「先彩绘」。
+   const missing=this.pendingStep;
+   if(missing==='underglaze')return deny('请先到上色台完成釉下彩。','paint');
+   if(missing==='glaze')return deny('请先到施釉台施釉。','glaze');
    if(id==='serve'&&!this.kilnResult)return deny('请先到窑炉完成烧制。','kiln');
+   if(missing==='onglaze')return deny('请先到上色台完成釉上彩。','paint');
+   // 釉上彩画完了也还不能交付：得再进一次窑把颜色烧住。
+   if(id==='serve'&&this.refirePending)return deny('请先到窑炉完成复烧定彩。','kiln');
   }
   return {allowed:true,reason:'按 F 开始操作',next:id};
  }
@@ -412,80 +488,186 @@ export class SculptureChallenge {
  stamps(scene){return this.results.filter(r=>r.scene===scene&&r.level<=ORDERS_PER_SCENE).length;}
  get sceneComplete(){return this.scenePassed===ORDERS_PER_SCENE;}
  get canWork(){return this.phase==='levels'||this.phase==='practice';}
- get canSubmit(){return this.canWork&&this.hasClay&&!!this.kilnResult&&this.allowsStation('serve');}
+ get canSubmit(){return this.canWork&&this.hasClay&&!!this.kilnResult&&!this.refirePending&&this.allowsStation('serve');}
+ // 釉上彩（CRAFTS.onglaze.refire）要走两次窑：第一次烧成釉面，画完釉上彩再复烧定色才允许交付。
+ get refireRequired(){return !!CRAFTS[this.craft].refire;}
+ get refirePending(){return this.refireRequired&&!!this.kilnResult&&!this.kilnResult.refired;}
  get canPurchase(){return this.phase==='ready'&&this.sceneComplete&&this.money>=V12.signTiers[0].price;}
  get preset(){return this.phase==='practice'?PRESETS[this.level]:patternFor(this.scene,this.level+1)||PRESETS[this.level];}
- get hasPaint(){return this.piece.pixels.some(v=>isGlaze(v));}
+ // —— 工序（handoff §8/§9）：这一单按工艺决定走哪几道工序，完成判定只从 stepDone 进 ——
+ get craft(){return craftOf(this.preset.id);}
+ get steps(){return CRAFTS[this.craft].steps;}
+ // 这一单的彩绘主色：釉下彩钴料、釉上彩朱红、单色釉与体验课是本站釉色（见 orders.js）。
+ get paintMaterial(){return paintMaterialFor(this.preset.id,this.scene);}
+ get painted(){return this.piece.pixels.some(v=>materialStep(v)==='underglaze'||materialStep(v)==='onglaze');}
+ // 任何不属于瓷坯本身的颜色（彩绘或釉色）都算「已经动过装饰」，改器形前得要新瓷泥。
+ get decorated(){return this.piece.pixels.some(v=>v>1);}
  get hasShape(){return this.shapeEdits>0;}
+ // 釉层覆盖率 = 已施釉的器形像素 / 器形像素。
+ glazeCoverage(){
+  let glazed=0,shape=0;const p=this.piece.pixels,g=this.piece.glaze;
+  for(let i=0;i<p.length;i++)if(p[i]){shape++;if(g[i])glazed++;}
+  return shape?glazed/shape:0;
+ }
+ get hasGlaze(){return this.glazeCoverage()>=GLAZE_COVERAGE;}
+ // 单一入口：某道工序是否完成。彩绘按本单主色的召回算，釉层按覆盖率算。
+ stepDone(step){
+  if(step==='shape')return this.hasShape;
+  if(step==='glaze')return this.hasGlaze;
+  const paintStep=this.steps.find(s=>s==='underglaze'||s==='onglaze');
+  // 体验课没有登记工艺，主色其实是本站釉色，归到本单唯一那道彩绘工序。
+  if(step!==paintStep)return false;
+  const palette=this.stepColors(step),p=this.piece.pixels;
+  let expected=0,hit=0,own=0;
+  for(let i=0;i<p.length;i++){const t=this.target[i];if(palette.has(t)){expected++;if(p[i]===t)hit++;}if(palette.has(p[i]))own++;}
+  return own>0&&(expected?hit/expected>=PAINT_RECALL:true);
+ }
+ // 一道彩绘工序认哪些颜色：看目标里属于该工序的材料（釉上彩可能是朱红+翠绿两支）。
+ // 目标里一支也没有（体验课/旧档）就退回本单主色，别把门槛变成「画什么都不算」。
+ stepColors(step){
+  const cache=this._stepColors||(this._stepColors={});
+  if(cache[step])return cache[step];
+  const set=new Set();
+  for(const v of this.target)if(materialStep(v)===step)set.add(v);
+  return cache[step]=set.size?set:new Set([this.paintMaterial]);
+ }
+ get pendingStep(){return this.steps.find(step=>!this.stepDone(step))||null;}
+ // 窑火前的工序：釉上彩要等第一次烧成之后才画，不进 pre-fire。
+ get preFireSteps(){return this.steps.filter(step=>step!=='onglaze');}
+ get pendingPreFire(){return this.preFireSteps.find(step=>!this.stepDone(step))||null;}
+ get preFireReady(){return !this.pendingPreFire;}
+ // 旧名字保留：所有 pre-fire 的彩绘工序都画好了（单色釉单没有彩绘工序，恒为真）。
+ get hasPaint(){return this.preFireSteps.filter(step=>step==='underglaze'||step==='onglaze').every(step=>this.stepDone(step));}
  get stageIndex(){return this.kilnResult?3:this.hasPaint?2:this.hasShape?1:0;}
  get orders(){return this.phase==='levels'?patternsOfScene(this.scene).filter(p=>p.level>this.level).map((p,i)=>({id:this.scene*ORDERS_PER_SCENE+this.level+i+1,design:p.id})):this.phase==='practice'?[{id:SCENES.length*ORDERS_PER_SCENE+this.submissions+1,design:this.preset.id}]:[];}
- newPiece(){this.target=createTarget(this.preset.id,this.scene);this.piece={design:this.preset.id,stage:'sculpting',pixels:suppliedClay(this.target,this.stationLevel('clay')),revision:++this.revision};this.undoStack=[];this.redoStack=[];this.pendingStroke=null;this.edits=0;this.shapeEdits=0;this.hasClay=false;this.activeStation=null;this.fired=false;this.kiln=null;this.kilnResult=null;this._fireDrift=null;this.efficiency={elapsedMs:0,limitMs:EFFICIENCY_LIMIT_MS,eligible:false};}
+ newPiece(){this.target=createTarget(this.preset.id,this.scene);this._stepColors=null;this.piece={design:this.preset.id,stage:'sculpting',pixels:suppliedClay(this.target,this.stationLevel('clay')),glaze:new Uint8Array(SIZE*SIZE),revision:++this.revision};this.undoStack=[];this.redoStack=[];this.pendingStroke=null;this.edits=0;this.shapeEdits=0;this.hasClay=false;this.activeStation=null;this.fired=false;this.kiln=null;this.kilnResult=null;this._fireDrift=null;this.efficiency={elapsedMs:0,limitMs:EFFICIENCY_LIMIT_MS,eligible:false};}
  collectClay(){if(!this.canWork||!this.allowsStation('clay'))return false;this.newPiece();this.hasClay=true;this.efficiency.eligible=true;if(this.tutorialStep)this.tutorial={status:'active',step:'wheel'};return true;}
  stationLock(station){
   if(!this.canWork||!STATION_TOOLS[station])return null;
   if(!this.allowsStation(station))return 'tutorial';
   if(!this.hasClay)return 'clay';
-  if(this.kilnResult)return station==='paint'?null:'fired';
-  if(this.hasPaint&&(station==='wheel'||station==='carve'))return 'painted';
-  if(station==='paint'&&!this.hasShape)return 'shape';
+  // 釉上彩单要等第一次烧成才开上色台；生坯阶段来这里只能先施釉。
+  if(station==='paint'&&this.refireRequired&&!this.kilnResult)return 'onglaze';
+  // 复烧定色之后釉面已经定型，也不能再往成品上画。
+  if(this.kilnResult)return station==='paint'?(this.kilnResult.refired?'refired':null):'fired';
+  // 画过彩或施过釉之后再改器形会把纹样/釉层推歪：这两步之后只许往下走。
+  if((this.decorated||this.hasGlaze)&&(station==='wheel'||station==='carve'))return 'painted';
+  if((station==='paint'||station==='glaze')&&!this.hasShape)return 'shape';
   return null;
  }
  startStation(station){if(!this.hasClay||!STATION_TOOLS[station]||!this.canWork||this.stationLock(station))return false;this.finishStroke();this.activeStation=station;return true;}
  endStation(){this.finishStroke();this.activeStation=null;}
  beginStroke(){
   if(!this.hasClay||!this.activeStation)return false;this.finishStroke();
-  this.pendingStroke={pixels:this.piece.pixels.slice(),station:this.activeStation,edits:this.edits,shapeEdits:this.shapeEdits,kiln:this.kiln,kilnResult:this.kilnResult};return true;
+  this.pendingStroke={pixels:this.piece.pixels.slice(),glaze:this.piece.glaze.slice(),station:this.activeStation,edits:this.edits,shapeEdits:this.shapeEdits,kiln:this.kiln,kilnResult:this.kilnResult};return true;
  }
  finishStroke(){
   const before=this.pendingStroke;if(!before)return false;this.pendingStroke=null;
-  if(pixelsEqual(before.pixels,this.piece.pixels)){this.edits=before.edits;this.kiln=before.kiln;this.kilnResult=before.kilnResult;this.fired=!!this.kilnResult;return false;}
-  this.undoStack.push({pixels:before.pixels,station:before.station,edits:before.edits,shapeEdits:before.shapeEdits});if(this.undoStack.length>50)this.undoStack.shift();this.redoStack=[];this.advanceTutorial(before.station);return true;
+  // 釉层也参与「这一步有没有改动」：只刷釉不改 pixels 的一笔同样要能撤销。
+  if(pixelsEqual(before.pixels,this.piece.pixels)&&pixelsEqual(before.glaze,this.piece.glaze)){this.edits=before.edits;this.kiln=before.kiln;this.kilnResult=before.kilnResult;this.fired=!!this.kilnResult;return false;}
+  this.undoStack.push({pixels:before.pixels,glaze:before.glaze,station:before.station,edits:before.edits,shapeEdits:before.shapeEdits});if(this.undoStack.length>50)this.undoStack.shift();this.redoStack=[];this.advanceTutorial(before.station);return true;
  }
  invalidateFiring(){this.kiln=null;this.kilnResult=null;this.fired=false;}
  stroke(x0,y0,x1,y1,radius,tool,color,base=null,grab=undefined,options={}){
   if(!this.hasClay||STATION_TOOLS[this.activeStation]!==tool)return false;
   if(this.fired&&tool!=='paint')return false;
-  if(tool==='paint'&&!this.hasShape)return false;
-  const previous=this.piece.pixels.slice();if(tool==='push'&&base)this.piece.pixels=base.slice();
+  if((tool==='paint'||tool==='glaze')&&!this.hasShape)return false;
+  const previous=this.piece.pixels.slice(),previousGlaze=this.piece.glaze.slice();
+  if(tool==='push'&&base)this.piece.pixels=base.slice();
   if(tool==='paint'&&options.line&&base&&this.stationLevel('paint')>=2)this.piece.pixels=base.slice();
-  if(tool==='push')pushClay(this.piece.pixels,x0,y0,x1,y1,radius,grab,{target:this.target,level:this.stationLevel('wheel'),symmetric:options.symmetric!==false});
+  if(tool==='glaze')applyBrush(this.piece.glaze,x0,y0,x1,y1,radius,'glaze',color,this.piece.pixels);
+  else if(tool==='push')pushClay(this.piece.pixels,x0,y0,x1,y1,radius,grab,{target:this.target,level:this.stationLevel('wheel'),symmetric:options.symmetric!==false});
   else {
    const before=this.piece.pixels.slice();applyBrush(this.piece.pixels,x0,y0,x1,y1,radius,tool,color);
    if(tool==='cut'&&options.protect!==false)protectedCut(this.piece.pixels,before,this.target,this.stationLevel('carve'));
    if(tool==='paint'&&options.mirror&&this.stationLevel('paint')===3)applyBrush(this.piece.pixels,SIZE-x0,y0,SIZE-x1,y1,radius,tool,color);
   }
-  const changed=!pixelsEqual(previous,this.piece.pixels);
+  // 本版取舍：器形被切掉/推走的像素，同位置的釉层直接清零 —— 不做釉层位移跟随，
+  // 因为器形一旦被改，釉层本来也得重上，跟上位移只是好看。
+  if(tool!=='glaze')this.clipGlaze();
+  const changed=!pixelsEqual(previous,this.piece.pixels)||!pixelsEqual(previousGlaze,this.piece.glaze);
   if(changed){
    this.piece.revision=++this.revision;this.edits++;
    if(tool==='paint')this.piece.stage=this.fired?'fired':'painted';
-   else{this.shapeEdits++;this.piece.stage=this.hasPaint?'painted':'shaped';this.invalidateFiring();}
+   else if(tool==='glaze')this.piece.stage=this.fired?'fired':this.painted?'painted':'shaped';
+   else{this.shapeEdits++;this.piece.stage=this.painted?'painted':'shaped';this.invalidateFiring();}
   }return changed;
+ }
+ // 器形没了的地方，釉层一并抹掉（釉挂在器坯上，器坯不在就没有釉）。
+ clipGlaze(){
+  const p=this.piece.pixels,g=this.piece.glaze;let changed=false;
+  for(let i=0;i<g.length;i++)if(g[i]&&!p[i]){g[i]=0;changed=true;}
+  return changed;
+ }
+ // 整器浸釉：施釉台一档效果，一键把器形整体挂上当前釉色（真实做法也是整器浸进去）。
+ // 一档手工浸釉挂不满口沿与圈足（圈足还得擦干净才不粘窑板）：按器形包围盒上下各留 DIP_RIM_ROWS 行；
+ // 二档起托具稳、釉浆转得匀，整器连边一起挂满。器形太矮就不留，免得一档永远浇不上釉。
+ dipGlaze(color=glazeIndexForSite(this.scene)){
+  if(!this.hasClay||!this.hasShape||!this.activeStation||STATION_TOOLS[this.activeStation]!=='glaze')return false;
+  if(!this.beginStroke())return false;
+  const g=this.piece.glaze,p=this.piece.pixels;let changed=false;
+  const full=this.stationLevel('glaze')>=2;
+  let top=-1,bottom=-1;
+  if(!full){
+   for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)if(p[y*SIZE+x]){if(top<0)top=y;bottom=y;}
+   if(bottom-top<12)top=-1;
+  }
+  for(let i=0;i<g.length;i++){
+   if(!p[i]||g[i]===color)continue;
+   if(top>=0){const y=(i/SIZE)|0;if(y<top+DIP_RIM_ROWS||y>bottom-DIP_RIM_ROWS)continue;}
+   g[i]=color;changed=true;
+  }
+  if(changed){this.piece.revision=++this.revision;this.edits++;}
+  return this.finishStroke();
  }
  undo(){
   this.finishStroke();const last=this.undoStack.at(-1);if(!last||last.station!==this.activeStation||this.fired&&last.station!=='paint')return false;
-  this.redoStack.push({pixels:this.piece.pixels.slice(),station:this.activeStation,edits:this.edits,shapeEdits:this.shapeEdits});
-  const entry=this.undoStack.pop();this.piece.pixels=entry.pixels;this.piece.revision=++this.revision;this.edits=entry.edits;this.shapeEdits=entry.shapeEdits;
-  if(last.station!=='paint')this.invalidateFiring();this.piece.stage=this.fired?'fired':this.hasPaint?'painted':this.hasShape?'shaped':'sculpting';return true;
+  this.redoStack.push({pixels:this.piece.pixels.slice(),glaze:this.piece.glaze.slice(),station:this.activeStation,edits:this.edits,shapeEdits:this.shapeEdits});
+  const entry=this.undoStack.pop();this.piece.pixels=entry.pixels;if(entry.glaze)this.piece.glaze=entry.glaze;this.piece.revision=++this.revision;this.edits=entry.edits;this.shapeEdits=entry.shapeEdits;
+  if(last.station!=='paint'&&last.station!=='glaze')this.invalidateFiring();this.piece.stage=this.fired?'fired':this.painted?'painted':this.hasShape?'shaped':'sculpting';return true;
  }
  redo(){
   this.finishStroke();const last=this.redoStack.at(-1);if(!last||last.station!==this.activeStation||this.fired&&last.station!=='paint')return false;
-  this.undoStack.push({pixels:this.piece.pixels.slice(),station:this.activeStation,edits:this.edits,shapeEdits:this.shapeEdits});
-  const entry=this.redoStack.pop();this.piece.pixels=entry.pixels;this.piece.revision=++this.revision;this.edits=entry.edits;this.shapeEdits=entry.shapeEdits;
-  if(last.station!=='paint')this.invalidateFiring();this.piece.stage=this.fired?'fired':this.hasPaint?'painted':this.hasShape?'shaped':'sculpting';return true;
+  this.undoStack.push({pixels:this.piece.pixels.slice(),glaze:this.piece.glaze.slice(),station:this.activeStation,edits:this.edits,shapeEdits:this.shapeEdits});
+  const entry=this.redoStack.pop();this.piece.pixels=entry.pixels;if(entry.glaze)this.piece.glaze=entry.glaze;this.piece.revision=++this.revision;this.edits=entry.edits;this.shapeEdits=entry.shapeEdits;
+  if(last.station!=='paint'&&last.station!=='glaze')this.invalidateFiring();this.piece.stage=this.fired?'fired':this.painted?'painted':this.hasShape?'shaped':'sculpting';return true;
  }
  restart(){if(!this.canWork)return false;this.attempt++;this.newPiece();if(this.tutorialStep)this.tutorial={status:'active',step:'clay'};return true;}
- nextStation(){if(!this.canWork)return null;if(this.tutorialStep)return this.tutorial.step==='move'?'clay':this.tutorial.step;if(!this.hasClay)return 'clay';if(!this.hasShape)return 'wheel';if(!this.hasPaint)return 'paint';if(!this.kilnResult)return 'kiln';return 'serve';}
+ nextStation(){
+  if(!this.canWork)return null;
+  if(this.tutorialStep)return this.tutorial.step==='move'?'clay':this.tutorial.step;
+  if(!this.hasClay)return 'clay';
+  // 按这一单的工序走：形制 →（釉下彩）→ 釉层 → 窑火 →（釉上彩）→ 交付。
+  const pending=this.pendingStep;
+  if(pending==='shape')return 'wheel';
+  if(pending==='underglaze'||pending==='onglaze')return 'paint';
+  if(pending==='glaze')return 'glaze';
+  if(!this.kilnResult)return 'kiln';
+  // 釉上彩画完之后还得再烧一次：这一趟去窑炉，不是交付台。
+  if(this.refirePending)return 'kiln';
+  return 'serve';
+ }
  fire(pace='normal',options={}){
   this.finishStroke();
   const second=!!options.second;
-  if(this.kiln||!this.hasClay||!this.canWork||!this.hasShape||!this.hasPaint||!this.allowsStation('kiln'))return false;
+  if(this.kiln||!this.hasClay||!this.canWork||!this.hasShape||!this.preFireReady||!this.allowsStation('kiln'))return false;
   if(second? !this.canRefire(): !!this.kilnResult)return false;
   const level=this.stationLevel('kiln'),seed=fireSeed();this._fireDrift=createFireDrift(seed);
   this.kiln={pace:pace==='fast'?'fast':'normal',design:this.preset.id,revision:this.piece.revision,pixels:this.piece.pixels.slice(),duration:FIRE_DURATION,remaining:FIRE_DURATION,heat:FIRE_START_HEAT,center:.6,stoking:false,seed,bands:fireBand(level,second?V12.kiln.bandFactor:1),seconds:{perfect:0,good:0,fair:0},upgradeBonus:(level-1)*.1,second,glaze:second?options.glaze||null:null,zone:second?options.zone||'middle':'middle',previous:second?this.kilnResult:null};
   return true;
  }
  // 每件最多烧两次：第一次入窑照常计入奖励，第二次只为窑变，分数一点不改。
- canRefire(){return !!this.kilnResult&&!this.kiln&&this.canWork&&(this.kilnResult.firings||1)<V12.kiln.maxFirings;}
+ // 釉上彩单的第二次窑留给工序必需的「复烧定色」，不开放窑变赌一把（走了 refire 这条新入口）。
+ canRefire(){return !this.refireRequired&&!!this.kilnResult&&!this.kiln&&this.canWork&&!this.kilnResult.refired&&(this.kilnResult.firings||1)<V12.kiln.maxFirings;}
+ // 釉上彩复烧：工序必需的那一次。不换釉色、不掷骰子，只把釉上彩烧定在釉面上。
+ canCraftRefire(){return this.refireRequired&&!!this.kilnResult&&!this.kiln&&this.canWork&&!this.kilnResult.refired&&this.stepDone('onglaze')&&this.allowsStation('kiln');}
+ refire(){
+  this.finishStroke();
+  if(!this.canCraftRefire())return false;
+  const level=this.stationLevel('kiln'),seed=fireSeed();this._fireDrift=createFireDrift(seed);
+  this.kiln={pace:'normal',design:this.preset.id,revision:this.piece.revision,pixels:this.piece.pixels.slice(),duration:FIRE_DURATION,remaining:FIRE_DURATION,heat:FIRE_START_HEAT,center:.6,stoking:false,seed,bands:fireBand(level,1),seconds:{perfect:0,good:0,fair:0},upgradeBonus:(level-1)*.1,second:true,craftRefire:true,glaze:null,zone:'middle',previous:this.kilnResult};
+  return true;
+ }
  kilnProgress(){if(this.kilnResult)return this.kilnResult.progress;const k=this.kiln;return k?k.heat:0;}
  setStoking(value){const k=this.kiln;if(!k)return false;k.stoking=!!value;return k.stoking;}
  tick(dt){
@@ -506,7 +688,9 @@ export class SculptureChallenge {
   const seconds={perfect:+k.seconds.perfect.toFixed(4),good:+k.seconds.good.toFixed(4),fair:+k.seconds.fair.toFixed(4)};
   const grade=fireGrade(seconds),ratio=fireRatio(seconds);
   const firings=(k.previous?.firings||0)+1;
-  this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgradeBonus).toFixed(2)),duration:k.duration,seconds,ratio:Number(ratio.toFixed(3)),progress:k.heat,center:k.center,zones:{...k.bands},seed:k.seed,firings,variant:k.second?this.rollKilnVariant({ratio,seed:k.seed,glaze:k.glaze,zone:k.zone,previous:k.previous}):null};
+  // 复烧过的作品挂 refired=true：交付台据此放行，上色台据此锁上（釉面已定型）。
+  const refired=!!k.craftRefire||!!k.previous?.refired;
+  this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgradeBonus).toFixed(2)),duration:k.duration,seconds,ratio:Number(ratio.toFixed(3)),progress:k.heat,center:k.center,zones:{...k.bands},seed:k.seed,firings,refired,variant:k.second&&!k.craftRefire?this.rollKilnVariant({ratio,seed:k.seed,glaze:k.glaze,zone:k.zone,previous:k.previous}):null};
   this.kiln=null;this.fired=true;this.piece.stage='fired';this._fireDrift=null;this.advanceTutorial('kiln');
  }
  // 窑变抽取（§5.2）：火候比例 × 釉料成功率决定成败；失败回退第一次的颜色（作品不毁、分数不动）。
@@ -526,7 +710,9 @@ export class SculptureChallenge {
   this.finishStroke();if(!this.canSubmit)return {valid:false,passed:false,earned:0,reason:'firing-required'};
   this.advanceTutorial('serve');
   const practice=this.phase==='practice';
-  const result={valid:true,...compareSculpture(this.piece.pixels,this.target),scene:this.scene,practice,level:this.level+1,attempt:this.attempt,design:this.preset.id,pixels:this.piece.pixels.slice(),target:this.target.slice()};
+  // 单色釉单不评彩绘：paint 权重整个落到形制上（compareSculpture 的 classes 过滤）。
+  const shapeOnly=this.craft==='monochrome';
+  const result={valid:true,...compareSculpture(this.piece.pixels,this.target,{...(shapeOnly?{classes:[]}:{}),glaze:this.piece.glaze}),shapeOnly,scene:this.scene,practice,level:this.level+1,attempt:this.attempt,design:this.preset.id,pixels:glazedPixels(this.piece.pixels,this.piece.glaze),target:this.target.slice()};
   const grade=KILN_GRADES[this.kilnResult.grade];
   result.kiln={...this.kilnResult,label:grade.label,multiplier:this.kilnResult.multiplier??grade.multiplier};
   result.baseEarned=rewardForScore(result.score);result.serveMultiplier=1+(this.stationLevel('serve')-1)*.1;
@@ -611,16 +797,16 @@ export class SculptureChallenge {
   if(this.completed){this.phase='complete';return true;}
   return this.selectScene(SCENES.findIndex((_,i)=>!this.isCollected(i)));
  }
- sceneSnapshot(){return {phase:this.phase,level:this.level,attempt:this.attempt,pixels:Array.from(this.piece.pixels),hasClay:this.hasClay,fired:this.fired,kilnResult:structuredClone(this.kilnResult),kiln:this.kiln?{...structuredClone(this.kiln),pixels:Array.from(this.kiln.pixels),stoking:false}:null,edits:this.edits,shapeEdits:this.shapeEdits,stage:this.piece.stage,efficiency:{...this.efficiency}};}
+ sceneSnapshot(){return {phase:this.phase,level:this.level,attempt:this.attempt,pixels:Array.from(this.piece.pixels),glaze:packMask(this.piece.glaze),hasClay:this.hasClay,fired:this.fired,kilnResult:structuredClone(this.kilnResult),kiln:this.kiln?{...structuredClone(this.kiln),pixels:Array.from(this.kiln.pixels),stoking:false}:null,edits:this.edits,shapeEdits:this.shapeEdits,stage:this.piece.stage,efficiency:{...this.efficiency}};}
  restoreSceneSnapshot(data){
   this.phase=data.phase;this.level=data.level;this.attempt=data.attempt||1;this.newPiece();
-  this.piece.pixels=Uint8Array.from(data.pixels);this.hasClay=!!data.hasClay&&this.canWork;this.fired=!!data.fired&&this.hasClay;
+  this.piece.pixels=Uint8Array.from(data.pixels);this.piece.glaze=unpackMask(data.glaze,SIZE*SIZE);this.hasClay=!!data.hasClay&&this.canWork;this.fired=!!data.fired&&this.hasClay;
   this.edits=data.edits||0;this.shapeEdits=data.shapeEdits||0;this.piece.stage=data.stage||'sculpting';
   this.kilnResult=this.fired?structuredClone(data.kilnResult):null;
   this.efficiency=data.efficiency?{...data.efficiency}:{elapsedMs:0,limitMs:EFFICIENCY_LIMIT_MS,eligible:false};
   if(data.kiln&&this.hasClay&&!this.fired){this.kiln={...structuredClone(data.kiln),pace:data.kiln.pace==='normal'?'normal':'fast',pixels:this.piece.pixels.slice(),stoking:false};this._fireDrift=createFireDrift(this.kiln.seed);}
  }
- serialize(){const snapshot=this.sceneSnapshot(),progress=[...(this.sceneProgress||Array(4).fill(null))];progress[this.scene]=snapshot;return {version:10,...snapshot,journeyStarted:this.startedJourney,firstScene:this.firstScene??(this.startedJourney?this.scene:null),sceneProgress:progress,tutorial:{...this.tutorial},workshopLevels:this.workshopLevels,scene:this.scene,collection:this.collection,money:this.money,delivered:this.delivered,submissions:this.submissions,results:this.results,shelf:this.shelf,clock:{lastAt:this.clock?.lastAt||0},gallery:this.gallery,pieces:this.pieces,claimed:this.claimed,cabinet:this.cabinet.map(c=>({level:c.level,slots:[...c.slots]})),cabinetSkins:[...this.cabinetSkins]};}
+ serialize(){const snapshot=this.sceneSnapshot(),progress=[...(this.sceneProgress||Array(4).fill(null))];progress[this.scene]=snapshot;return {version:11,...snapshot,journeyStarted:this.startedJourney,firstScene:this.firstScene??(this.startedJourney?this.scene:null),sceneProgress:progress,tutorial:{...this.tutorial},workshopLevels:this.workshopLevels,scene:this.scene,collection:this.collection,money:this.money,delivered:this.delivered,submissions:this.submissions,results:this.results,shelf:this.shelf,clock:{lastAt:this.clock?.lastAt||0},gallery:this.gallery,pieces:this.pieces,claimed:this.claimed,cabinet:this.cabinet.map(c=>({level:c.level,slots:[...c.slots]})),cabinetSkins:[...this.cabinetSkins]};}
  static restoreV9(data){
   const fresh=()=>new SculptureChallenge(),integer=v=>Number.isSafeInteger(v)&&v>=0;
   const validSnapshot=s=>s&&['levels','ready','practice','decal','crafted','complete'].includes(s.phase)&&integer(s.level)&&s.level<PRESETS.length&&Array.isArray(s.pixels)&&s.pixels.length===SIZE*SIZE&&s.pixels.every(p=>integer(p)&&p<PALETTE.length)&&(!s.kiln||(s.hasClay&&!s.fired&&s.kiln.duration===FIRE_DURATION&&Number.isFinite(s.kiln.remaining)&&s.kiln.remaining>0&&s.kiln.remaining<=FIRE_DURATION&&Number.isFinite(s.kiln.heat)&&s.kiln.heat>=0&&s.kiln.heat<=1&&integer(s.kiln.seed)&&['good','perfect'].every(k=>Number.isFinite(s.kiln.bands?.[k])&&s.kiln.bands[k]>0)&&['perfect','good','fair'].every(k=>Number.isFinite(s.kiln.seconds?.[k])&&s.kiln.seconds[k]>=0)));
@@ -651,6 +837,15 @@ export class SculptureChallenge {
    const snap=c.sceneProgress?.[scene],glaze=glazeIndexForSite(scene);
    if(snap&&snap.pixels&&glaze!==2)snap.pixels=Array.from(snap.pixels,v=>v===2?glaze:v);
   }
+  // v11 才有釉层。旧档里已经烧成/画过彩的作品当作「已施过本站釉」补齐，否则玩家会卡在缺釉那一步。
+  if(data.version<11)for(let scene=0;scene<4;scene++){
+   const snap=c.sceneProgress?.[scene];
+   if(!snap||typeof snap.glaze==='string'||!Array.isArray(snap.pixels))continue;
+   if(!snap.fired&&snap.stage!=='painted'&&snap.stage!=='fired')continue;
+   const mask=new Uint8Array(SIZE*SIZE),color=glazeIndexForSite(scene);
+   for(let i=0;i<mask.length;i++)if(snap.pixels[i])mask[i]=color;
+   snap.glaze=packMask(mask);
+  }
   c.restoreSceneSnapshot(c.sceneProgress[c.scene]);
   c.journeyStarted=!!data.journeyStarted;c.firstScene=integer(data.firstScene)&&data.firstScene<4?data.firstScene:c.scene;
   c.tutorial=completedTutorial();
@@ -661,7 +856,7 @@ export class SculptureChallenge {
   return c;
  }
  static restore(data){
-  if(data?.version===9||data?.version===10)return this.restoreV9(data);
+  if(data?.version===9||data?.version===10||data?.version===11)return this.restoreV9(data);
   const c=new SculptureChallenge();
   if(!data||![4,5,6,7,8].includes(data.version)||!Number.isInteger(data.level)||data.level<0||data.level>=PRESETS.length||!Array.isArray(data.pixels)||data.pixels.length!==SIZE*SIZE||data.pixels.some(p=>!Number.isInteger(p)||p<0||p>=PALETTE.length))return c;
   const integer=(v,fallback=0)=>Number.isSafeInteger(v)&&v>=0?v:fallback;
@@ -687,7 +882,9 @@ export class SculptureChallenge {
   if(!c.canWork)c.level=ORDERS_PER_SCENE-1;
   c.newPiece();{const glaze=glazeIndexForSite(c.scene);c.piece.pixels=Uint8Array.from(data.pixels).map(v=>v===2?glaze:v);}c.hasClay=c.canWork&&!!data.hasClay;c.fired=c.hasClay&&!!data.fired;c.edits=integer(data.edits);
   c.shapeEdits=Math.max(integer(data.shapeEdits),c.edits>0?1:0);
-  c.piece.stage=c.fired?'fired':c.hasPaint?'painted':c.shapeEdits>0?'shaped':'sculpting';
+  c.piece.stage=c.fired?'fired':c.painted?'painted':c.shapeEdits>0?'shaped':'sculpting';
+  // v4–v8 存档没有釉层：已经烧成的旧件当作「已施过本站釉」，不然恢复出来会卡在缺釉。
+  if(c.fired){const color=glazeIndexForSite(c.scene);for(let i=0;i<c.piece.glaze.length;i++)if(c.piece.pixels[i])c.piece.glaze[i]=color;}
   const savedGrade=data.kilnResult?.grade||data.kilnGrade,grade=Object.hasOwn(KILN_GRADES,savedGrade)?savedGrade:'plain';
   if(c.fired){
    const k=data.kilnResult,s=k?.seconds,seconds=s&&['perfect','good','fair'].every(key=>Number.isFinite(s[key])&&s[key]>=0)?{perfect:s.perfect,good:s.good,fair:s.fair}:null;
