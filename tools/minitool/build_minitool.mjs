@@ -60,7 +60,7 @@ async function main() {
   run('vite build', process.execPath, [viteBin, 'build', '--config', join(ROOT, 'vite.minitool.config.js')]);
 
   console.log('[3/6] 灌入自带几何、WebP 位图与 BGM（base64 进 .js，平台不允许音频扩展名）');
-  const models = await copyInto(join(GEN, 'models'), join(DIST, 'models'), name => name.endsWith('.js'));
+  const models = await copyInto(join(GEN, 'models'), join(DIST, 'models'), name => /(?:^|[\\/])(?:manifest|(?:guyao|museum|imperial|taoxichuan|cabinet)\.p\d+)\.js$/.test(name));
   const images = await copyInto(join(GEN, 'img'), DIST);
   run('embed_audio', process.execPath, [join(ROOT, 'tools', 'minitool', 'embed_audio.mjs'),
     '--src', join(GEN, 'audio', 'bgm-96.mp3'),

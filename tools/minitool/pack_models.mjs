@@ -1,4 +1,10 @@
-// 把 public/models/maps/*.glb 打成小工具可用的自带几何。
+// 把 GLB 打成小工具可用的自带几何。
+//
+// 两组源：
+//   SITES  —— public/models/maps/*.glb，清单读 public/models/maps/manifest.json（只读）；
+//   EXTRAS —— 展示柜（public/models/），
+//             清单条目由本脚本自造 {url:'__packed__', chunks}，写进 out/manifest.js；
+//             不改 maps/manifest.json（那是原资产，运行期也不用它）。
 //
 // 为什么不能直接带 .glb：
 //   1. 小工具 zip 的扩展名白名单里没有 .glb；
@@ -19,6 +25,12 @@ const SRC = 'public/models/maps';
 const OUT = 'minitool/gen/models';
 const CHUNK_CHARS = 700_000;
 const SITES = ['guyao', 'museum', 'imperial', 'taoxichuan'];
+// 顺序即 manifest.js 里键的顺序（先四站，后附展示柜），不要随手重排。
+const EXTRAS = [
+  {id: 'cabinet', dir: 'public/models'}
+];
+// 附加模型合计 base64 的硬上限（约 2.5 MB）：超了直接失败，不静默产出超预算包。
+const EXTRAS_B64_BUDGET = 2_500_000;
 
 const COMPONENT = {5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array};
 const NUM_COMPONENTS = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16};
@@ -221,38 +233,56 @@ function quantizeFeasible(parts) {
   return parts.every(p => p.indices.length % 3 === 0 && p.count <= 65535);
 }
 
+/** 打一件：GLB -> TRM1 -> base64 -> <id>.p<i>.js，返回统计。 */
+async function packOne(id, dir) {
+  const glb = new Uint8Array(await readFile(join(dir, `${id}.glb`)));
+  const {json, bin} = parseGLB(glb);
+  const parts = buildSite(json, bin);
+  if (!quantizeFeasible(parts)) throw new Error(`${id}: quantization infeasible`);
+  const packed = packSite(parts);
+  const b64 = Buffer.from(packed).toString('base64');
+  const chunks = [];
+  for (let i = 0; i < b64.length; i += CHUNK_CHARS) chunks.push(b64.slice(i, i + CHUNK_CHARS));
+  for (let i = 0; i < chunks.length; i++) {
+    const file = `${id}.p${i}.js`;
+    const code = `(window.__TERRA_MODEL=window.__TERRA_MODEL||{})["${id}"]=(window.__TERRA_MODEL["${id}"]||[]);window.__TERRA_MODEL["${id}"][${i}]=${JSON.stringify(chunks[i])};\n`;
+    await writeFile(join(OUT, file), code);
+  }
+  const triangles = parts.reduce((sum, p) => sum + p.indices.length / 3, 0);
+  const vertices = parts.reduce((sum, p) => sum + p.count, 0);
+  console.log(`${id}: glb ${(glb.byteLength / 1024).toFixed(0)}K -> packed ${(packed.byteLength / 1024).toFixed(0)}K -> b64 ${b64.length} chars in ${chunks.length} chunk(s); ${parts.length} meshes / ${triangles} tris / ${vertices} verts`);
+  return {
+    glbBytes: glb.byteLength, packedBytes: packed.byteLength, base64Chars: b64.length,
+    meshes: parts.length, triangles, vertices, chunks: chunks.length
+  };
+}
+
 async function main() {
   await mkdir(OUT, {recursive: true});
-  const manifestPath = join(SRC, 'manifest.json');
-  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  const summary = {sites: {}, chunks: {}};
+  const manifest = JSON.parse(await readFile(join(SRC, 'manifest.json'), 'utf8'));
+  const summary = {sites: {}, chunks: {}, extras: {}};
   const manifestOut = {};
   for (const id of SITES) {
-    const glb = new Uint8Array(await readFile(join(SRC, `${id}.glb`)));
-    const {json, bin} = parseGLB(glb);
-    const parts = buildSite(json, bin);
-    if (!quantizeFeasible(parts)) throw new Error(`${id}: quantization infeasible`);
-    const packed = packSite(parts);
-    const b64 = Buffer.from(packed).toString('base64');
-    const chunks = [];
-    for (let i = 0; i < b64.length; i += CHUNK_CHARS) chunks.push(b64.slice(i, i + CHUNK_CHARS));
-    for (let i = 0; i < chunks.length; i++) {
-      const file = `${id}.p${i}.js`;
-      const code = `(window.__TERRA_MODEL=window.__TERRA_MODEL||{})["${id}"]=(window.__TERRA_MODEL["${id}"]||[]);window.__TERRA_MODEL["${id}"][${i}]=${JSON.stringify(chunks[i])};\n`;
-      await writeFile(join(OUT, file), code);
-    }
-    const triangles = parts.reduce((sum, p) => sum + p.indices.length / 3, 0);
-    const vertices = parts.reduce((sum, p) => sum + p.count, 0);
-    summary.sites[id] = {
-      glbBytes: glb.byteLength, packedBytes: packed.byteLength, base64Chars: b64.length,
-      meshes: parts.length, triangles, vertices, chunks: chunks.length
-    };
-    manifestOut[id] = {...manifest[id], chunks: chunks.length};
-    console.log(`${id}: glb ${(glb.byteLength / 1024).toFixed(0)}K -> packed ${(packed.byteLength / 1024).toFixed(0)}K -> b64 ${(b64.length / 1024).toFixed(0)}K in ${chunks.length} chunks; ${parts.length} meshes / ${triangles} tris / ${vertices} verts`);
+    summary.sites[id] = await packOne(id, SRC);
+    manifestOut[id] = {...manifest[id], chunks: summary.sites[id].chunks};
   }
+  for (const {id, dir} of EXTRAS) {
+    summary.extras[id] = await packOne(id, dir);
+    // 运行期只读 chunks；url 用占位符，提醒不能回头 fetch 原始 GLB。
+    manifestOut[id] = {url: '__packed__', chunks: summary.extras[id].chunks};
+  }
+  const extrasRows = Object.values(summary.extras);
+  summary.extrasTotal = Object.fromEntries(
+    Object.keys(extrasRows[0]).map(key => [key, extrasRows.reduce((sum, row) => sum + row[key], 0)])
+  );
   await writeFile(join(OUT, 'manifest.js'), `window.__TERRA_MANIFEST=${JSON.stringify(manifestOut)};\n`);
   await writeFile(join(OUT, 'pack-summary.json'), JSON.stringify(summary, null, 2));
-  console.log('chunk total chars', Object.values(summary.sites).reduce((a, s) => a + s.base64Chars, 0));
+  const chars = rows => Object.values(rows).reduce((sum, row) => sum + row.base64Chars, 0);
+  const siteChars = chars(summary.sites);
+  const extrasChars = chars(summary.extras);
+  console.log(`extras: ${extrasRows.length} models, ${extrasChars} b64 chars (budget ${EXTRAS_B64_BUDGET})`);
+  console.log(`TOTAL b64 chars ${siteChars + extrasChars} (sites ${siteChars} + extras ${extrasChars})`);
+  if (extrasChars > EXTRAS_B64_BUDGET) throw new Error(`extras base64 ${extrasChars} 超过硬上限 ${EXTRAS_B64_BUDGET}`);
 }
 
 await main();

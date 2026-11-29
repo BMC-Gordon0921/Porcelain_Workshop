@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -17,16 +18,32 @@ OUT = ROOT / "minitool" / "gen" / "img"
 # (源目录, 需要处理的条目, 输出子目录)——logo 在小工具包里跟 app.js 同级放 assets/
 SOURCES = [
     (ROOT / "public", ("references", "decals"), ""),
+    (ROOT / "public", ("models/artifacts",), ""),   # 已经是 WebP，原样拷进去
     (ROOT / "src" / "assets", ("logo-mark.png", "logo-lockup.png"), "assets"),
 ]
 QUALITY = 88
 MAX_EDGE = 1536
-EXTS = {".png", ".jpg", ".jpeg"}
+EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def record(src: Path, target: Path) -> dict:
+    with Image.open(target) as out:
+        out_size = list(out.size)
+    return {
+        "source": str(src.relative_to(ROOT)).replace("\\", "/"),
+        "output": str(target.relative_to(OUT)).replace("\\", "/"),
+        "srcBytes": src.stat().st_size,
+        "outBytes": target.stat().st_size,
+        "outSize": out_size,
+    }
 
 
 def convert(src: Path, out_dir: Path, rel: Path) -> dict | None:
     target = out_dir / rel.with_suffix(".webp")
     target.parent.mkdir(parents=True, exist_ok=True)
+    if src.suffix.lower() == ".webp":      # 已经是成品，别二次压
+        shutil.copyfile(src, target)
+        return record(src, target)
     with Image.open(src) as image:
         image.load()
         # 小工具不做 6→7 位 alpha 精细处理，统一 RGBA 才能保留半透明
@@ -37,14 +54,9 @@ def convert(src: Path, out_dir: Path, rel: Path) -> dict | None:
         if scale < 1.0:
             image = image.resize((max(1, round(width * scale)), max(1, round(height * scale))), Image.LANCZOS)
         image.save(target, "WEBP", quality=QUALITY, method=6)
-    return {
-        "source": str(src.relative_to(ROOT)).replace("\\", "/"),
-        "output": str(target.relative_to(OUT)).replace("\\", "/"),
-        "srcBytes": src.stat().st_size,
-        "outBytes": target.stat().st_size,
-        "srcSize": [width, height],
-        "outSize": list(Image.open(target).size),
-    }
+    kept = record(src, target)
+    kept["srcSize"] = [width, height]
+    return kept
 
 
 def main() -> int:
