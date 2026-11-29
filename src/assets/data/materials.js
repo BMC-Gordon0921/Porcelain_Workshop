@@ -5,17 +5,36 @@ import {PLACES} from '../../places.js';
 
 const GLAZE_EN={guyao:'Ochre glaze',museum:'Qingbai glaze',imperial:'Cinnabar glaze',taoxichuan:'Lotus-pink glaze'};
 
+// 工序（handoff §9）：一次烧成前先画釉下彩再施釉，釉上彩在第一次烧成之后。顺序即工艺顺序。
+export const STEPS=['body','underglaze','glaze','onglaze'];
+export const STEP_LABEL={
+ body:{zh:'瓷胎',en:'Body'},
+ underglaze:{zh:'釉下彩',en:'Underglaze'},
+ glaze:{zh:'釉层',en:'Glaze'},
+ onglaze:{zh:'釉上彩',en:'Overglaze'},
+};
 export const MATERIALS=[
  null,
  {id:'body-white',step:'body',name:{zh:'瓷白',en:'Porcelain white'},hex:'#f2efe5'},
  ...PLACES.map(place=>({id:`glaze-${place.id}`,step:'glaze',site:place.id,name:{zh:place.glaze,en:GLAZE_EN[place.id]||place.glaze},hex:place.color})),
+ // 釉下彩：青花钴料，烧前画在瓷胎上，罩透明釉后一次烧成。
+ {id:'ug-cobalt',step:'underglaze',name:{zh:'釉下青花',en:'Underglaze cobalt'},hex:'#26548c'},
+ // 釉上彩：烧成后画在釉面，低火复烧；朱红与翠绿是斗彩/粉彩的两支主色。
+ {id:'og-red',step:'onglaze',name:{zh:'釉上朱红',en:'Overglaze vermilion'},hex:'#ad3a2c'},
+ {id:'og-green',step:'onglaze',name:{zh:'釉上翠绿',en:'Overglaze jade green'},hex:'#3f6b52'},
 ];
+// 透明釉：不是颜料，是「这一格已经施过釉」的状态；显示成瓷白，但记录在釉层里。
+export const CLEAR_GLAZE={id:'clear-glaze',step:'glaze',transparent:true,name:{zh:'透明釉',en:'Clear glaze'},hex:'#f2efe5'};
 
 export const MATERIAL_BY_ID=Object.fromEntries(MATERIALS.flatMap((m,i)=>m?[[m.id,{...m,index:i}]]:[]));
 export const materialIndexOf=id=>MATERIAL_BY_ID[id]?.index??-1;
 export const BODY_WHITE=materialIndexOf('body-white');
-// 釉料 = 主色纹样用的那几号材料；窑变显示槽不算材料，见 sculpture.js 的 VARIANT_SLOT。
-export const isGlaze=value=>Number.isInteger(value)&&value>=2&&value<MATERIALS.length;
+// 釉料 = 本站在釉层用的色釉；窑变显示槽不算材料，见 sculpture.js 的 VARIANT_SLOT。
+export const isGlaze=value=>Number.isInteger(value)&&value>=2&&value<MATERIALS.length&&MATERIALS[value].step==='glaze';
+export const materialStep=value=>MATERIALS[value]?.step||null;
+export const isStep=(value,step)=>materialStep(value)===step;
+// 某一道工序上全站可用的材料（釉下彩/釉上彩目前各一支，色釉按站各一支）。
+export const materialsForStep=step=>MATERIALS.flatMap((m,i)=>m&&m.step===step?[{...m,index:i}]:[]);
 // 站点釉色：scene 与 PLACES 同序，也接受地点 id。
 export function glazeIndexForSite(sceneOrId){
  const site=typeof sceneOrId==='string'?sceneOrId:PLACES[Number.isSafeInteger(sceneOrId)?sceneOrId:0]?.id;

@@ -33,6 +33,9 @@ export const STATIONS = [
  {id:'wheel',name:'粗塑成形',x:-2.7,z:-3.65,w:1.8,d:1.6,approach:[-2.7,-1.95],labelY:2.05},
  {id:'carve',name:'细节雕刻',x:.4,z:-3.65,w:2.35,d:1.45,approach:[.4,-2.05],labelY:2.0},
  {id:'paint',name:'手绘上色',x:-1.25,z:1.35,w:2.4,d:1.45,approach:[-1.25,2.95],labelY:1.9},
+ // 施釉台：放在窑炉与展示柜之间。approach 在碰撞盒外侧一档（z>2.7），玩家不会被自己的
+ // 工作台挡住而走不到引导点。模型走 createWorkbenchModel 的通用台兜底（美术资源稍后跟进）。
+ {id:'glaze',name:'施釉台',x:1.55,z:1.35,w:1.5,d:1.3,approach:[1.55,2.35],labelY:2.0},
  {id:'kiln',name:'瓷器窑炉',x:-5.65,z:.3,w:2.2,d:2.1,approach:[-3.95,.3],labelY:2.7},
  {id:'serve',name:'评分与交付',x:3.2,z:.0,w:1.25,d:3.1,approach:[1.7,0],labelY:2.05},
  // 展示柜：每个工坊一台，装的是本站自己的作品（数据按场景分开存）。

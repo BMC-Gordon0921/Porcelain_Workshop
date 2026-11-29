@@ -1,4 +1,4 @@
-export const WORKBENCH_IDS = ['clay','wheel','carve','paint','kiln','serve'];
+export const WORKBENCH_IDS = ['clay','wheel','carve','paint','glaze','kiln','serve'];
 export const UPGRADE_COSTS = {1:100,2:200};
 export const FIRST_PASS_BONUS = 60;
 export const EFFICIENCY_LIMIT_MS = 300000;
@@ -7,6 +7,8 @@ export const WORKBENCHES = {
  wheel:{name:'塑形台',effects:['1 像素轻辅助','2 像素轻辅助','3 像素轻辅助']},
  carve:{name:'雕刻台',effects:['连续刻刀与落刀预览','轮廓保护 · 容错 1 像素','轮廓保护 · 保留目标陶土']},
  paint:{name:'上色台',effects:['连续画笔','画笔 + 直线笔','画笔 + 直线笔 + 镜像']},
+ // 施釉台：一档就能整器浸釉；后两档只描述手感，不承诺没做的机制。
+ glaze:{name:'施釉台',effects:['整器浸釉','浸釉更均匀','釉面更匀净']},
  kiln:{name:'窑炉',effects:['原火候倍率','火候倍率 +0.1','火候倍率 +0.2']},
  serve:{name:'交付台',effects:['订单收益 ×1','订单收益 ×1.1','订单收益 ×1.2']},
 };
