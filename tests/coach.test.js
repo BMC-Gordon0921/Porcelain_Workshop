@@ -6,7 +6,7 @@ import {TUTORIAL_STEPS} from '../src/tutorial.js';
 
 test('教练卡步骤与教学状态机一一对应', () => {
   assert.deepEqual(COACH_STEPS.map((s) => s.id), TUTORIAL_STEPS.map((s) => s.id));
-  assert.deepEqual(COACH_STEPS.map((s) => s.id), ['move', 'clay', 'wheel', 'carve', 'paint', 'kiln', 'serve']);
+  assert.deepEqual(COACH_STEPS.map((s) => s.id), ['move', 'clay', 'wheel', 'carve', 'glaze', 'kiln', 'serve']);
   COACH_STEPS.forEach((s, i) => {
     assert.equal(s.index, i);
     assert.equal(s.total, COACH_STEPS.length);
@@ -18,7 +18,7 @@ test('教练卡步骤与教学状态机一一对应', () => {
 });
 
 test('每一步都有面板落点与高亮目标', () => {
-  for (const id of ['clay', 'wheel', 'carve', 'paint', 'kiln', 'serve']) {
+  for (const id of ['clay', 'wheel', 'carve', 'glaze', 'kiln', 'serve']) {
     assert.ok(COACH_PANEL[id], id + ' 缺面板');
     assert.ok(COACH_FOCUS[id], id + ' 缺高亮控件');
   }
@@ -26,18 +26,18 @@ test('每一步都有面板落点与高亮目标', () => {
   assert.equal(COACH_PANEL.wheel, 'editor');
   assert.equal(COACH_PANEL.kiln, 'kiln');
   assert.equal(COACH_PANEL.serve, 'review');
-  assert.equal(COACH_FOCUS.paint, '.paint-colors');
+  assert.equal(COACH_FOCUS.glaze, '.glaze-dip');
   assert.equal(COACH_PLACE.serve, '交付台');
   assert.match(COACH_GOAL.move, /取泥台/);
   for (const s of COACH_STEPS) assert.ok(COACH_GOAL_TOUCH[s.id], s.id + ' 需要触屏版动作');
 });
 
 test('面板里停在正在做的那一步，不被状态机抢先', () => {
-  assert.equal(panelStep('editor', 'paint', {id: 'kiln'}).id, 'paint');
-  assert.equal(panelStep('editor', 'carve', {id: 'paint'}).id, 'carve');
+  assert.equal(panelStep('editor', 'glaze', {id: 'kiln'}).id, 'glaze');
+  assert.equal(panelStep('editor', 'carve', {id: 'glaze'}).id, 'carve');
   assert.equal(panelStep('kiln', undefined, {id: 'kiln'}).id, 'kiln');
   assert.equal(panelStep(null, undefined, {id: 'move'}).id, 'move');
-  assert.equal(panelStep('editor', 'paint', null), null);
+  assert.equal(panelStep('editor', 'glaze', null), null);
 });
 
 test('教练卡开关是布尔值且默认开启', () => {

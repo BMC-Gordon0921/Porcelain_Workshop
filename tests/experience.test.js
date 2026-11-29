@@ -4,7 +4,12 @@ import {SculptureChallenge,SIZE} from '../src/sculpture.js';
 import {WorkshopDemo,demoFrame} from '../src/workshop-demo.js';
 import {createWorkbenchModel} from '../src/workbench-model.js';
 const reload=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
-function pass(c){c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();assert.equal(c.fire(),true);c.tick(12);assert.equal(c.submit().passed,true);}
+// 进窑前的最后一步是施釉：釉层盖住九成才允许烧，单色釉单也一样。
+const glaze=c=>{assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();};
+function pass(c){c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();glaze(c);assert.equal(c.fire(),true);c.tick(12);
+ // 釉上彩单：烧成后画釉上彩，再复烧一次才算完成工序。
+ if(c.refirePending){assert.equal(c.startStation('paint'),true);c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();c.piece.pixels=c.target.slice();assert.equal(c.refire(),true);c.tick(12);}
+ assert.equal(c.submit().passed,true);}
 const permutations=a=>a.length?a.flatMap((v,i)=>permutations(a.filter((_,j)=>i!==j)).map(rest=>[v,...rest])):[[]];
 test('worlds open on two atlas pages of the current world, never on the sign',()=>{
  let c=new SculptureChallenge({tutorial:false});assert.equal(c.selectScene(0),true);
@@ -32,7 +37,7 @@ test('all 24 orders of four scenes require three commissions and a paid, applied
 });
 test('revisited practice retains its clay, fire drift and efficiency without advancing away',()=>{
  let c=new SculptureChallenge({tutorial:false});c.selectScene(2);for(let i=0;i<3;i++)pass(c);c.buyDecal();c.applyDecal();
- c.beginPractice(3);c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();c.advanceEfficiency(1234);c.fire();c.setStoking(true);c.tick(3);
+ c.beginPractice(3);c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();c.advanceEfficiency(1234);glaze(c);c.fire();c.setStoking(true);c.tick(3);
  const remaining=c.kiln.remaining,heat=c.kiln.heat;c.selectScene(1);c=reload(c);assert.equal(c.scene,1);
  for(let i=0;i<3;i++)pass(c);c.buyDecal();c.applyDecal();assert.equal(c.selectScene(2),true);assert.equal(c.level,3);assert.equal(c.phase,'practice');assert.equal(c.kiln.remaining,remaining);assert.equal(c.kiln.heat,heat);assert.equal(c.kiln.stoking,false);assert.equal(c.efficiency.elapsedMs,1234);c.tick(9);assert.equal(c.canSubmit,true);const result=c.submit();assert.equal(result.firstPassBonus,0);assert.equal(c.phase,'crafted');
 });

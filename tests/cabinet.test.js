@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {SculptureChallenge} from '../src/sculpture.js';
 import {V12} from '../src/assets/data/v12.js';
 const reload=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
-function pass(c){c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();assert.equal(c.fire(),true);c.tick(12);assert.equal(c.submit().passed,true);}
+function pass(c){c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();assert.equal(c.fire(),true);c.tick(12);assert.equal(c.submit().passed,true);}
 test('a fresh cabinet opens one row of three slots and cannot grow before a sign',()=>{
  const c=new SculptureChallenge({tutorial:false});
  assert.equal(c.cabinetOpenSlots(0),V12.cabinet.slotsPerTier);

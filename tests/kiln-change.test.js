@@ -5,7 +5,7 @@ import {MATERIALS} from '../src/assets/data/materials.js';
 import {CAMPAIGN_PRESETS} from '../src/sculpture.js';
 import {V12} from '../src/assets/data/v12.js';
 
-// 一单做到能入窑：推泥、上色、第一次烧完。
+// 一单做到能入窑：推泥、施釉（第一单是单色釉，没有彩绘工序）、第一次烧完。
 function fired(record = true) {
   const c = new SculptureChallenge({tutorial: false});
   c.collectClay();
@@ -14,8 +14,8 @@ function fired(record = true) {
   while (!c.piece.pixels[40 * SIZE + x]) x++;
   c.stroke(x - 1, 40, x + 15, 40, V12.handRadius.max, 'push');
   c.endStation();
-  c.startStation('paint');
-  c.stroke(30, 55, 80, 55, 6, 'paint', 2);
+  c.startStation('glaze');
+  c.dipGlaze();
   c.endStation();
   c.fire();
   c.tick(12);
@@ -45,12 +45,14 @@ test('a piece fires at most twice', () => {
 
 test('the kiln change never touches score, shape or paint (A7)', () => {
   const c = fired();
-  const before = compareSculpture(c.piece.pixels, c.target);
+  // 单色釉单按形制评分（与 submit 同一口径），窑变前后必须一模一样。
+  const options = c.craft === 'monochrome' ? {classes: []} : undefined;
+  const before = compareSculpture(c.piece.pixels, c.target, options);
   const pixels = c.piece.pixels.slice();
   c.fire('normal', {second: true, glaze: 'flare', zone: 'front'});
   c.tick(12);
   assert.deepEqual(c.piece.pixels, pixels, '窑变不改像素');
-  const after = compareSculpture(c.piece.pixels, c.target);
+  const after = compareSculpture(c.piece.pixels, c.target, options);
   assert.deepEqual(after, before);
   const result = c.submit();
   assert.equal(result.score, before.score);

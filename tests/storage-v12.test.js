@@ -8,9 +8,12 @@ const restore = (data) => SculptureChallenge.restore(clone(data));
 const thumb = (seed = 0) => Array.from({length: THUMB_LEN}, (_, i) => (i + seed) % 3);
 
 function shape(c) { c.startStation('wheel'); c.beginStroke(); c.stroke(8, 40, 24, 40, 18, 'push', 2); c.finishStroke(); }
-function paint(c) { c.startStation('paint'); c.beginStroke(); c.stroke(45, 50, 60, 50, 4, 'paint', 2); c.finishStroke(); }
-function fire(c) { c.fire(); c.kiln.seconds = {perfect: 10, good: 1, fair: 1}; c.kiln.remaining = 0; c.finishFiring(); }
-function pass(c) { c.collectClay(); shape(c); paint(c); c.piece.pixels = c.target.slice(); fire(c); return c.submit(); }
+// 单色釉单没有彩绘工序，上色台会被准入挡掉。
+function paint(c) { if (c.craft === 'monochrome') return; c.startStation('paint'); c.beginStroke(); c.stroke(45, 50, 60, 50, 4, 'paint', c.paintMaterial); c.finishStroke(); }
+// 进窑前必须施釉：整器浸釉一次挂满。
+function glaze(c) { assert.equal(c.startStation('glaze'), true); assert.equal(c.dipGlaze(), true); c.endStation(); }
+function fire(c) { if (!c.hasGlaze) glaze(c); c.fire(); c.kiln.seconds = {perfect: 10, good: 1, fair: 1}; c.kiln.remaining = 0; c.finishFiring(); }
+function pass(c) { c.collectClay(); shape(c); paint(c); c.piece.pixels = c.target.slice(); glaze(c); fire(c); return c.submit(); }
 
 // 带进度的存档：一单通过 + 一级升级，够验证字段一致。
 function progressed() {
@@ -29,7 +32,7 @@ test('旧 v9 存档缺 v1.2 字段：金币/进度/工坊等级/藏品一致，�
   delete legacy.clock; delete legacy.gallery; delete legacy.pieces;
   const d = restore(legacy);
   legacy.version = 9; // 真当 v9 老档喂进去
-  assert.equal(restore(clone(legacy)).serialize().version, 10, '迁移后写回当前版本');
+  assert.equal(restore(clone(legacy)).serialize().version, 11, '迁移后写回当前版本');
   assert.equal(d.money, c.money);
   assert.equal(d.scene, c.scene);
   assert.equal(d.level, c.level);
@@ -101,7 +104,7 @@ test('v1.2 新字段能完整往返，且不会把版本号写高', () => {
   c.gallery = [2, 0, 1, 3];
   c.pieces[0].variant = {glaze: '祭红', seed: 7, strength: 0.6, zone: 'body', rarity: 'fine'};
   const save = clone(c.serialize());
-  assert.equal(save.version, 10);
+  assert.equal(save.version, 11);
   const d = restore(save);
   assert.equal(d.clock.lastAt, c.clock.lastAt);
   assert.deepEqual(d.gallery, [2, 0, 1, 3]);

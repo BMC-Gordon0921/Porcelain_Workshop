@@ -10,11 +10,13 @@ function stroke(c,station,coords,tool){assert.equal(c.startStation(station),true
 // 泥形随取泥台等级变，推泥的起笔点从当前泥的真实左缘算。
 function wheelStroke(c){let x=0;while(x<SIZE&&!c.piece.pixels[40*SIZE+x])x++;stroke(c,'wheel',[x-1,40,x+15,40,34],'push');}
 function carveStroke(c){let x=0;while(x<SIZE&&!c.piece.pixels[75*SIZE+x])x++;stroke(c,'carve',[x+1,75,x+4,75,2],'cut');}
+function glazeDip(c){assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();}
 function prepareTutorial(c){
  c.advanceTutorial('move');assert.equal(c.collectClay(),true);
  wheelStroke(c);
  carveStroke(c);
- stroke(c,'paint',[45,50,60,50,4],'paint');c.endStation();
+ // 教学第三步是施釉（不再是上色）：第一单是单色釉，上色台本来就不开。
+ glazeDip(c);
 }
 test('tutorial requires real ordered actions, persists, and undo no longer rewinds teaching',()=>{
  let c=new SculptureChallenge();assert.equal(c.collectClay(),false);assert.equal(c.tutorial.step,'move');
@@ -26,7 +28,7 @@ test('tutorial requires real ordered actions, persists, and undo no longer rewin
  c.undo();assert.equal(c.tutorial.step,'carve');assert.equal(c.hasShape,false);
  c.redo();assert.equal(c.tutorial.step,'carve');assert.equal(c.hasShape,true);
  c=restore(c);assert.equal(c.tutorial.step,'carve');assert.equal(c.startStation('paint'),false);
- carveStroke(c);assert.equal(c.tutorial.step,'paint');
+ carveStroke(c);assert.equal(c.tutorial.step,'glaze');
  c.collectClay();assert.equal(c.tutorial.step,'wheel');assert.deepEqual(c.piece.pixels,suppliedClay(c.target,1));
 });
 test('first valid submission ends teaching even on failure, without completing an order',()=>{
@@ -39,7 +41,7 @@ test('first valid submission ends teaching even on failure, without completing a
  assert.equal(saved.collectClay(),true);assert.equal(saved.startStation('carve'),true);
 });
 test('a passing tutorial is formal order one and cannot pay twice',()=>{
- const c=new SculptureChallenge();prepareTutorial(c);c.piece.pixels=c.target.slice();c.fire();c.tick(12);
+ const c=new SculptureChallenge();prepareTutorial(c);c.piece.pixels=c.target.slice();glazeDip(c);c.fire();c.tick(12);
  const result=c.submit();assert.equal(result.passed,true);assert.equal(c.scenePassed,1);assert.equal(c.level,1);assert.equal(c.tutorial.status,'complete');
  const balance=c.money;assert.equal(c.submit().valid,false);assert.equal(c.money,balance);assert.equal(c.orders.length,2);
 });
@@ -73,9 +75,9 @@ test('three minimum passes fund a decal without efficiency or kiln bonuses',()=>
  const c=new SculptureChallenge({tutorial:false});
  for(let i=0;i<ORDERS_PER_SCENE;i++){
   c.collectClay();c.shapeEdits=1;
-  const total=[0,0,0];for(const v of c.target)total[v]++;
-  for(let fraction=.05;fraction<.8;fraction+=.01){const counts=[0,0,0];c.piece.pixels=c.target.map(v=>v&&++counts[v]<=total[v]*fraction?3-v:v);const score=compareSculpture(c.piece.pixels,c.target).score;if(score>=80&&score<90)break;}
-  c.advanceEfficiency(300001);c.fire();c.tick(12);assert.equal(c.submit().earned,140);
+  // 单色釉单只看形制：按行切掉一部分器形，压进 80–89 分带。
+  for(let rows=1;rows<SIZE;rows++){const px=c.target.map((v,j)=>Math.floor(j/SIZE)<rows?0:v);const score=compareSculpture(px,c.target,c.craft==='monochrome'?{classes:[]}:undefined).score;if(score>=80&&score<90){c.piece.pixels=px;break;}}
+  glazeDip(c);c.advanceEfficiency(300001);c.fire();c.tick(12);assert.equal(c.submit().earned,140);
  }
  assert.equal(c.money,420);assert.equal(c.orders.length,0);assert.equal(c.buyDecal(),true);assert.equal(c.money,420-V12.signTiers[0].price);
 });

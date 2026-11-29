@@ -9,9 +9,13 @@ import {V12} from '../src/assets/data/v12.js';
 // 泥形随取泥台等级变，起笔位置从当前泥的真实边缘推出来。
 const rowEdge=(pixels,row)=>{let x=0;while(x<SIZE&&!pixels[row*SIZE+x])x++;return x;};
 const shape=c=>{const x=rowEdge(c.piece.pixels,40)-1;assert.equal(c.startStation('wheel'),true);assert.equal(c.stroke(x,40,x+16,40,34,'push'),true);c.endStation();};
-const paint=c=>{assert.equal(c.startStation('paint'),true);assert.equal(c.stroke(45,50,60,50,4,'paint',2),true);c.endStation();};
-const prepare=(c,pixels)=>{c.collectClay();shape(c);paint(c);if(pixels)c.piece.pixels=pixels.slice();};
-const fire=(c,p=1)=>{assert.equal(c.fire(),true);if(p===1){c.tick(60);return;}c.kiln.seconds=p===.66?{perfect:10,good:1.5,fair:.5}:{perfect:0,good:10,fair:2};c.kiln.remaining=0;c.finishFiring();};
+const paint=c=>{if(c.craft==='monochrome'||c.craft==='onglaze')return;assert.equal(c.startStation('paint'),true);assert.equal(c.stroke(45,50,60,50,4,'paint',c.paintMaterial),true);c.endStation();};
+// 施釉：单色釉单靠这一步，釉下彩单在彩绘之后。必须先有器形，且必须在施釉台上。
+const glaze=c=>{assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();};
+// 釉上彩单烧成后还要画釉上彩并复烧，才算走完工序。
+const refire=c=>{if(!c.refirePending)return;assert.equal(c.startStation('paint'),true);assert.equal(c.stroke(45,50,60,50,4,'paint',c.paintMaterial),true);c.endStation();assert.equal(c.refire(),true);c.tick(60);};
+const prepare=(c,pixels)=>{c.collectClay();shape(c);paint(c);if(pixels)c.piece.pixels=pixels.slice();glaze(c);};
+const fire=(c,p=1)=>{if(!c.hasGlaze)glaze(c);assert.equal(c.fire(),true);if(p===1){c.tick(60);return;}c.kiln.seconds=p===.66?{perfect:10,good:1.5,fair:.5}:{perfect:0,good:10,fair:2};c.kiln.remaining=0;c.finishFiring();};
 const restore=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
 test('carousel waits five seconds, fades one specimen at a time and cycles all four',()=>{
  const c=new HeroPlayback();
@@ -41,8 +45,10 @@ test('three grades multiply rewards, round to coins, and persist actual historic
   const c=new SculptureChallenge({tutorial:false});prepare(c,c.target);fire(c,p);const saved=restore(c);assert.equal(saved.canSubmit,true);assert.equal(saved.fire(),false);assert.deepEqual(saved.kilnResult,c.kilnResult);
   const r=saved.submit();assert.equal(r.regularEarned,Math.round(100*multiplier));assert.equal(r.kilnBonus,r.regularEarned-100);assert.equal(restore(saved).results[0].earned,r.earned);assert.equal(restore(saved).money,r.earned);
  }
- const c=new SculptureChallenge({tutorial:false});prepare(c,null);const total=[0,0,0],counts=[0,0,0];for(const v of c.target)total[v]++;c.piece.pixels=c.target.map(v=>v&&++counts[v]<=total[v]*.15?3-v:v);
- assert.equal(Math.floor(compareSculpture(c.piece.pixels,c.target).score/10),9);fire(c,.66);assert.equal(c.submit().regularEarned,113);
+ const c=new SculptureChallenge({tutorial:false});prepare(c,null);
+ // 单色釉只看形制：按行切掉一部分器形，落到 90–99 分带。
+ let total=null;for(let rows=1;rows<SIZE&&!total;rows++){const cand=c.target.map((v,i)=>Math.floor(i/SIZE)<rows?0:v);const s=compareSculpture(cand,c.target,c.craft==='monochrome'?{classes:[]}:undefined).score;if(s>=90&&s<100)total=cand;}
+ assert.ok(total,'need a 90–99 score');c.piece.pixels=total;glaze(c);fire(c,.66);assert.equal(c.submit().regularEarned,113);
  const blank=new SculptureChallenge({tutorial:false});prepare(blank,makeBlank());blank.piece.pixels[56*112+56]=2;fire(blank,.66);assert.equal(blank.submit().earned,0);
 });
 test('legacy fired work gets fair heat; unfinished firings restore paused with their elapsed time',()=>{
@@ -50,11 +56,17 @@ test('legacy fired work gets fair heat; unfinished firings restore paused with t
  const legacy={...c.serialize(),version:8,fired:true};delete legacy.kilnResult;delete legacy.kilnGrade;assert.deepEqual(SculptureChallenge.restore(legacy).kilnResult,{grade:'plain',progress:1,multiplier:1,legacy:true});
 });
 test('fired pieces refuse reshaping, while repainting and undo keep the heat',()=>{
- const c=new SculptureChallenge({tutorial:false});prepare(c,c.target);fire(c,.66);const result=c.kilnResult,base=c.piece.pixels.slice();
+ // 釉上彩单（贴花瓷盘）：烧成后才有釉上彩这一步，正好覆盖「烧成后还能画的只有釉上彩」。
+ const c=new SculptureChallenge({tutorial:false});c.scene=3;c.piece=null;c.newPiece();prepare(c,c.target);fire(c,.66);const result=c.kilnResult,base=c.piece.pixels.slice();
+ assert.equal(c.craft,'onglaze');
  assert.equal(c.startStation('wheel'),false);assert.equal(c.startStation('carve'),false);assert.equal(c.startStation('paint'),true);
- c.beginStroke();c.stroke(56,56,66,56,4,'paint',2);assert.equal(c.finishStroke(),true);assert.equal(c.kilnResult,result);assert.equal(c.canSubmit,true);
- const painted=c.piece.pixels.slice();assert.equal(c.undo(),true);assert.deepEqual(c.piece.pixels,base);assert.equal(c.kilnResult,result);assert.equal(c.canSubmit,true);
- assert.equal(c.redo(),true);assert.deepEqual(c.piece.pixels,painted);assert.equal(c.kilnResult,result);assert.equal(c.canSubmit,true);
+ // 复烧之前不许交付：先画釉上彩，再入窑把颜色烧住。
+ assert.equal(c.canSubmit,false);assert.equal(c.refirePending,true);
+ c.beginStroke();c.stroke(56,56,66,56,4,'paint',c.paintMaterial);assert.equal(c.finishStroke(),true);assert.equal(c.kilnResult,result);assert.equal(c.canSubmit,false);
+ const painted=c.piece.pixels.slice();assert.equal(c.undo(),true);assert.deepEqual(c.piece.pixels,base);assert.equal(c.kilnResult,result);assert.equal(c.canSubmit,false);
+ assert.equal(c.redo(),true);assert.deepEqual(c.piece.pixels,painted);assert.equal(c.kilnResult,result);
+ assert.equal(c.refire(),true);c.tick(60);assert.equal(c.canSubmit,true);assert.equal(c.refirePending,false);
+ assert.equal(c.startStation('paint'),false,'复烧之后釉上彩定色，不能再改画');
 });
 test('all four exterior edges support push and pull; interior does not grab',()=>{
  const base=makeBlank();assert.equal(clayEdge(base,56,56),null);
@@ -68,8 +80,8 @@ test('diagonal dragging follows every pointer sample and stays reversible',()=>{
  assert.equal(c.undoStack.length,1);c.undo();assert.deepEqual(c.piece.pixels,base);c.redo();assert.deepEqual(c.piece.pixels,dragged);
 });
 test('three minimum passes still pay for a decal with fair firing',()=>{
- const c=new SculptureChallenge({tutorial:false});for(let level=0;level<3;level++){prepare(c,null);const totals=[0,0,0];for(const v of c.target)totals[v]++;
-  for(let fraction=.05;fraction<.8;fraction+=.01){const counts=[0,0,0];c.piece.pixels=c.target.map(v=>v&&++counts[v]<=totals[v]*fraction?3-v:v);const score=compareSculpture(c.piece.pixels,c.target).score;if(score>=80&&score<90)break;}
-  fire(c);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.baseEarned,80);}
+ const c=new SculptureChallenge({tutorial:false});for(let level=0;level<3;level++){prepare(c,null);
+  for(let rows=1;rows<SIZE;rows++){const px=c.target.map((v,i)=>Math.floor(i/SIZE)<rows?0:v);const score=compareSculpture(px,c.target,c.craft==='monochrome'?{classes:[]}:undefined).score;if(score>=80&&score<90){c.piece.pixels=px;break;}}
+  glaze(c);fire(c);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.baseEarned,80);}
  assert.equal(c.money,468);assert.equal(c.buyDecal(),true);assert.equal(c.money,468-V12.signTiers[0].price);
 });
