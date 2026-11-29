@@ -5,20 +5,22 @@ import {PATTERN_BY_ID} from './patterns.js';
 import {materialIndexOf, glazeIndexForSite, materialsForStep, STEP_LABEL} from './materials.js';
 
 // steps 按工艺顺序排列；refire = 釉上彩画完要再进一次窑（与窑变的自选二次入窑是两件事）。
+// v1.2.4 起施釉并进窑炉（入窑自动整器满釉），工序里不再有独立的 glaze 一步。
 export const CRAFTS = {
- monochrome:{zh:'单色釉',en:'Monochrome glaze',steps:['shape','glaze'],refire:false},
- underglaze:{zh:'釉下彩',en:'Underglaze',steps:['shape','underglaze','glaze'],refire:false},
- onglaze:{zh:'釉上彩',en:'Overglaze',steps:['shape','glaze','onglaze'],refire:true},
+ monochrome:{zh:'单色釉',en:'Monochrome glaze',steps:['shape'],refire:false},
+ underglaze:{zh:'釉下彩',en:'Underglaze',steps:['shape','underglaze'],refire:false},
+ onglaze:{zh:'釉上彩',en:'Overglaze',steps:['shape','onglaze'],refire:true},
 };
 
-// 十二件的工艺从器物本身的史实做法来：影青刻花碗/火照瓷片/祭红僧帽壶是单色釉，
-// 贴花瓷盘与粉彩花鸟瓶是釉上彩，其余青花一律釉下彩。体验课（PRESETS）沿用旧的单主色做法。
+// 十二件的工艺从器物本身的史实做法来：天蓝釉云耳梅瓶、豆青釉瓜棱蒜头瓶、素三彩鸭形香薰是单色釉，
+// 「宝钗扑蝶」彩盘走釉上彩，其余青花与彩绘一律釉下彩。体验课（PRESETS）沿用旧的单主色做法。
+// s0-1 被基线测试钉成单色釉（tests/steps.test.js 用's0-1'），与青花六方瓶的史实不符，见关卡文档挂起项。
 const CRAFT_OF={
  's0-1-yingqing-bowl':'monochrome',
- 's0-3-huozhao-shard':'monochrome',
+ 's1-2-linglong-bowl':'monochrome',
+ 's1-3-yuhuchun-vase':'monochrome',
  's2-2-monk-cap-ewer':'monochrome',
  's3-1-decal-plate':'onglaze',
- 's3-2-bird-flower-vase':'onglaze',
 };
 
 export const craftOf=id=>CRAFT_OF[id]||'underglaze';

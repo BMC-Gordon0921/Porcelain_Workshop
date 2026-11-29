@@ -5,7 +5,7 @@ export const ATLAS = {
   pages: [
     {
       id: 'yingqing-name', scene: 0, level: 1, hero: 0,
-      pattern: {zh: '影青刻花', en: 'Qingbai carved ware'},
+      pattern: {zh: '六方缠枝莲', en: 'Lotus scroll across six facets'},
       term: {zh: '影青（青白瓷）', en: 'Qingbai (bluish-white ware)'},
       termText: {
         zh: '釉薄而透，刻花处积釉显青、无花处偏白，所以叫「影青」——青色是影子，不是颜料。',
@@ -35,7 +35,7 @@ export const ATLAS = {
     },
     {
       id: 'yuan-lotus', scene: 0, level: 2, hero: 0,
-      pattern: {zh: '青花缠枝莲', en: 'Blue-and-white lotus scroll'},
+      pattern: {zh: '卷草回纹', en: 'Scroll and key-fret bands'},
       term: {zh: '缠枝纹', en: 'Scrolling vine (chanzhi)'},
       termText: {
         zh: '一根藤蔓连续回环，莲花、叶子挂在上面，找不到起点和终点——这叫「缠枝」，元青花最爱用它铺满器身。',
@@ -65,7 +65,7 @@ export const ATLAS = {
     },
     {
       id: 'egg-kiln', scene: 0, level: 3, hero: 1,
-      pattern: {zh: '窑砖火照', en: 'Kiln brick and test shard'},
+      pattern: {zh: '留白缠枝梅', en: 'Reserved plum scroll'},
       term: {zh: '火照', en: 'Fire-test shard (huozhao)'},
       termText: {
         zh: '把一片带釉的薄瓷片从看火孔伸进窑里，看它烧到什么程度就知道整窑的火候——这片瓷片叫「火照」，是窑工的眼睛。',
@@ -95,7 +95,7 @@ export const ATLAS = {
     },
     {
       id: 'cobalt-origin', scene: 1, level: 1, hero: 0,
-      pattern: {zh: '青花料斑', en: 'Cobalt speckle'},
+      pattern: {zh: '窑变釉痕', en: 'Flambé streaks'},
       term: {zh: '苏麻离青', en: 'Sumali cobalt'},
       termText: {
         zh: '元明青花用的进口钴料，含铁高、含锰低，烧成后颜色浓艳，沉在釉下的浓处结成黑斑——这是鉴定真品的一条线索。',
@@ -125,7 +125,7 @@ export const ATLAS = {
     },
     {
       id: 'linglong', scene: 1, level: 2, hero: 0,
-      pattern: {zh: '玲珑镂空', en: 'Linglong pierced work'},
+      pattern: {zh: '天青满釉', en: 'Sky-blue mantle'},
       term: {zh: '玲珑瓷', en: 'Linglong ware'},
       termText: {
         zh: '在坯体上镂出一粒粒小孔，再用透明釉把孔填满，烧成后孔是透光不透水的「米通」——这就是玲珑。',
@@ -155,7 +155,7 @@ export const ATLAS = {
     },
     {
       id: 'form-lineage', scene: 1, level: 3, hero: 1,
-      pattern: {zh: '器形谱系', en: 'Form lineage'},
+      pattern: {zh: '瓜棱棱线', en: 'Melon-rib flutes'},
       term: {zh: '器形谱系', en: 'Sequence of forms'},
       termText: {
         zh: '碗、盘、罐、梅瓶、玉壶春，每一种器形都有连续的演化线：口沿变薄、腹部变鼓、底足变高，改动都很小，连起来才看得出时代。',
@@ -185,7 +185,7 @@ export const ATLAS = {
     },
     {
       id: 'official-pattern', scene: 2, level: 1, hero: 0,
-      pattern: {zh: '官样纹饰', en: 'Official pattern'},
+      pattern: {zh: '锥花提梁', en: 'Carved handles and windows'},
       term: {zh: '官样', en: 'Official design (guanyang)'},
       termText: {
         zh: '御器厂把要烧的纹样画成样稿下发，窑场照稿烧造，不许改动——样稿叫「官样」，是明代御窑的质量标准。',
@@ -215,7 +215,7 @@ export const ATLAS = {
     },
     {
       id: 'sacrificial-red', scene: 2, level: 2, hero: 0,
-      pattern: {zh: '祭红釉', en: 'Sacrificial red glaze'},
+      pattern: {zh: '羽翼分区', en: 'Wing colour zones'},
       term: {zh: '铜红釉', en: 'Copper-red glaze'},
       termText: {
         zh: '铜在还原焰里烧成红色，全靠火候：温度低了发黑，高了飞掉变白，气氛稍有变化就从红变成青——所以有「千窑一宝」的说法。',
@@ -245,7 +245,7 @@ export const ATLAS = {
     },
     {
       id: 'buried-rejects', scene: 2, level: 3, hero: 1,
-      pattern: {zh: '落选碎片', en: 'Reject shards'},
+      pattern: {zh: '石榴花口', en: 'Pomegranate foliate dish'},
       term: {zh: '落选品', en: 'Rejected ware'},
       termText: {
         zh: '御窑挑剩的器物不能卖、不能用，只能打碎埋掉，坑里一层层碎片就这样留到今天，成了断代的依据。',
@@ -275,7 +275,7 @@ export const ATLAS = {
     },
     {
       id: 'universe-factory', scene: 3, level: 1, hero: 1,
-      pattern: {zh: '厂瓷纹样', en: 'Factory ware pattern'},
+      pattern: {zh: '釉上扑蝶', en: 'Overglaze butterflies'},
       term: {zh: '厂瓷', en: 'State-factory porcelain'},
       termText: {
         zh: '二十世纪五十年代起，景德镇把分散的作坊并成国营瓷厂，用成型机、隧道窑和贴花纸生产日用瓷——这一批被叫作「厂瓷」。',
@@ -301,11 +301,11 @@ export const ATLAS = {
           source: {"zh":"图像及器物资料","en":"Object and image reference","url":"https://m.thepaper.cn/newsDetail_forward_7746537","publisher":"景德镇宇宙瓷厂","verifiedAt":"2026-11-29"}
         }
       ],
-      compare: {"zh": "盘上的人物占据中央，边框留下清楚的轮廓。对照自己的作品时，看看边饰是否给主体留出了足够空间。", "en": "The figure occupies the centre and the border frames it. Compare how much room your own border leaves for the main design."}
+      compare: {"zh": "盘上人物偏在左侧、蝴蝶点在右侧，画面是故意不匀的。对照自己的作品时，看看左右的分量是否各就各位。", "en": "The figure sits left and the butterflies right: the composition is meant to be off-balance. Compare how the weight is placed on each side of your own plate."}
     },
     {
       id: 'zhushan-eight', scene: 3, level: 2, hero: 0,
-      pattern: {zh: '粉彩花鸟', en: 'Famille-rose bird and flower'},
+      pattern: {zh: '月竹', en: 'Moon and bamboo'},
       term: {zh: '粉彩', en: 'Famille rose (fencai)'},
       termText: {
         zh: '在釉上彩料里调入玻璃白，颜色变得不透明、可以层层叠染，画出来的花鸟像水彩——这是清代才有的「粉彩」。',
@@ -335,7 +335,7 @@ export const ATLAS = {
     },
     {
       id: 'hand-vs-decal', scene: 3, level: 3, hero: 0,
-      pattern: {zh: '手绘与贴花', en: 'Hand-painted vs decal'},
+      pattern: {zh: '花口白月', en: 'Foliate rim, white moon'},
       term: {zh: '手绘 / 贴花', en: 'Hand-painting vs transfer'},
       termText: {
         zh: '同样的纹样，一种靠笔一支一支画出来，一种靠贴花纸转印——工艺的分野不在图案，而在「有没有留下手的痕迹」。',

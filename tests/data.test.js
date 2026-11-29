@@ -44,13 +44,14 @@ test('关卡订单与图鉴页用同一套 pageId 互指', () => {
   }
 });
 
-test('每一单的工序合法、必含上釉，且目标用到的材料号都已登记', () => {
-  const known = new Set(['shape', 'underglaze', 'glaze', 'onglaze']);
+test('每一单的工序合法、必含制胚，且目标用到的材料号都已登记', () => {
+  // v1.2.4 施釉并进窑炉（入窑自动满釉），工序里不再有独立的 glaze 一步。
+  const known = new Set(['shape', 'underglaze', 'onglaze']);
   for (const pattern of PATTERNS) {
     assert.ok(craftOf(pattern.id), `${pattern.id} 没有工艺`);
     const steps = stepsOf(pattern.id).map((s) => s.step);
     for (const step of steps) assert.ok(known.has(step), `${pattern.id} 出现未知工序 ${step}`);
-    assert.ok(steps.includes('glaze'), `${pattern.id} 的工序里没有上釉`);
+    assert.ok(steps.includes('shape'), `${pattern.id} 的工序里没有制胚`);
     const target = createTarget(pattern.id);
     for (const v of new Set(target)) {
       if (!v) continue;
