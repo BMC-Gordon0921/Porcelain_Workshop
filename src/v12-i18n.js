@@ -231,6 +231,18 @@ export const V12_EN = {
     'A signed tier can be upgraded any time by paying the difference; coins can also go to expanding the showcase.',
   '这件瓷器已经收进本站展示柜。准备去下一处工坊吧。':
     'This piece is already in the site showcase. Time for the next workshop.',
+  '待釉上彩': 'Overglaze pending',
+  '先在瓷器上画完釉上彩，再回窑复烧定色。': 'Paint the overglaze on the fired piece, then come back to refire it.',
+  '还有装饰工序没做完。': 'One more decorating step is left.',
+  '这一单是单色釉，不用上彩；直接去窑炉烧成。': 'This order is monochrome, so no painting is needed — go straight to the kiln.',
+  '这一单是釉上彩：先入窑烧成，再在瓷器上画。': 'This order is overglaze: fire the piece first, then paint on it.',
+  '请先到取泥台领取瓷泥。': 'Collect clay at the clay bench first.',
+  '请先到塑形台完成制胚。': 'Throw the form on the wheel first.',
+  '开始烧制': 'Start firing',
+  '烧制中…': 'Firing…',
+  '完成 · 返回工坊': 'Done · back to the workshop',
+  '入窑时会按本单釉料自动整器上釉，不用再跑施釉台': 'The kiln glazes the whole piece with this order’s glaze, so there is no separate glazing bench',
+  '入窑自动整器上釉': 'the kiln glazes the whole piece',
 };
 
 // 带变量的动态文案：现有 EXTRA_RULES 只看整数，这里补浮点数与嵌套拼接。
