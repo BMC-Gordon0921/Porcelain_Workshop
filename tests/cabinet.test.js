@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge} from '../src/sculpture.js';
+import {SculptureChallenge, artPixels} from '../src/sculpture.js';
 import {V12} from '../src/assets/data/v12.js';
+import {materialIndexOf, BODY_WHITE} from '../src/assets/data/materials.js';
 const reload=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
 function pass(c){c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();assert.equal(c.fire(),true);c.tick(12);assert.equal(c.submit().passed,true);}
 test('a fresh cabinet opens one row of three slots and cannot grow before a sign',()=>{
@@ -47,4 +48,9 @@ test('a signed site can top the certificate up to a higher tier by paying the di
  assert.equal(c.cabinetMaxLevel(0),2);assert.equal(c.upgradeSign(1),false);assert.equal(c.upgradeSign(2),false);
  assert.equal(c.upgradeSign(3),false);c.money=999;assert.equal(c.upgradeSign(3),true);assert.equal(c.signTier(0),3);assert.equal(c.cabinetMaxLevel(0),3);
  assert.equal(reload(c).signTier(0),3);
+});
+test('cabinet thumbnails drop site glaze and keep only what the player painted',()=>{
+const glaze=materialIndexOf('glaze-guyao'),paint=materialIndexOf('ug-cobalt');
+const shown=artPixels([0,BODY_WHITE,glaze,paint,glaze]);
+assert.deepEqual(shown,[0,BODY_WHITE,BODY_WHITE,paint,BODY_WHITE]);
 });

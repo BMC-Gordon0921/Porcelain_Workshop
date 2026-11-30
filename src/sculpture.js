@@ -52,6 +52,9 @@ export function displayPixels(pixels, variant){
  const colors=[...PALETTE];colors[VARIANT_SLOT]=KILN_HEX[glaze];
  return {pixels:out,colors};
 }
+// 展示柜/图鉴里的缩略图只认「玩家自己画的彩色」：站釉色像素（老存档里单色釉单用站釉当颜料）
+// 一律还原成瓷白，和成品预览保持一致。
+export function artPixels(pixels){return pixels.map(v=>isGlaze(v)?1:v);}
 export const PRESETS = [
  {id:'band-pot',name:'一抹水纹罐',customer:'Mabel',species:'rabbit',task:'把瓷泥做成圆润的罐子，在中间画一条宽宽的主色横带，其余保持白色。',hint:'横带保持平整，上下留出白色。'},
  {id:'tall-pot',name:'双环弦纹瓶',customer:'Bramble',species:'bear',task:'做一个细高、短颈的白瓷瓶，在瓶身画两条宽主色横带。',hint:'两条横带中间留出清楚的白色间隔。'},

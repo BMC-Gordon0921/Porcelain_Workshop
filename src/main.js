@@ -26,7 +26,7 @@ import {WORKBENCHES,WORKBENCH_IDS,UPGRADE_COSTS,fireBand,fireRatio,fireGrade,FIR
 import {createKilnPreview} from './kiln-view.js';
 import {PLACES} from './places.js';
 import {createOpening, createCityMap} from './city-map.js';
-import {SculptureChallenge, PRESETS, CAMPAIGN_PRESETS, DESIGNS, createTarget, KILN_GRADES, compareSculpture, displayPixels, SIZE, THUMB_SIZE} from './sculpture.js';
+import {SculptureChallenge, PRESETS, CAMPAIGN_PRESETS, DESIGNS, createTarget, KILN_GRADES, compareSculpture, displayPixels, artPixels, SIZE, THUMB_SIZE} from './sculpture.js';
 import {paletteForTarget} from './assets/data/materials.js';
 import {V12} from './assets/data/v12.js';
 import {SAVE_KEY, SCENES, ORDERS_PER_SCENE} from './campaign.js';
@@ -594,7 +594,7 @@ function ratingLabel(rarity){return rarity==='master'?'绝品':rarity==='fine'?'
 // 28×28 缩略图还原成 112×112，直接复用现有画法。
 function thumbPixels(thumb){const out=new Array(SIZE*SIZE).fill(0),step=SIZE/THUMB_SIZE;for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)out[y*SIZE+x]=thumb[Math.floor(y/step)*THUMB_SIZE+Math.floor(x/step)]||0;return out;}
 // 展示柜与图鉴的缩略图走窑变展示层：像素不变，只在渲染时换色。
-function pieceImage(piece,size=128){const view=displayPixels(thumbPixels(piece.thumb),piece.variant);return thumbnail(view.pixels,size,{background:false,colors:view.colors});}
+function pieceImage(piece,size=128){const view=displayPixels(thumbPixels(piece.thumb),piece.variant);return thumbnail(artPixels(view.pixels),size,{background:false,colors:view.colors});}
 
 
 // 图鉴（v1.2.1）：四站抽屉 + 卡片墙。卡片只放真品图、名字、区域；点开看真品大图与自己的这一件，

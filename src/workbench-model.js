@@ -7,7 +7,7 @@ import {createKilnModel} from './kiln-view.js';
 import {disposeSceneTree} from './scene-environment.js';
 import {decalCanvas} from './decals.js';
 import {woodTexture, clothTexture} from './cabinet-textures.js';
-import {PALETTE, THUMB_SIZE} from './sculpture.js';
+import {PALETTE, THUMB_SIZE, artPixels} from './sculpture.js';
 import {V12} from './assets/data/v12.js';
 
 // 展示柜：1.30 × 0.52 × 1.92 m 的木质三层柜，正面朝 +Z，底面贴地。
@@ -17,10 +17,10 @@ import {V12} from './assets/data/v12.js';
 const CABINET={w:1.3,d:.52,h:1.92,board:.032,base:.14,crown:.06,frame:.04,frameD:.02,shelfY:[.16,.72,1.28],colX:[-.42,0,.42]};
 const WOOD_REPEAT=1.6; // 木纹每米重复次数，让不同大小的板件纹理密度一致
 function plaqueTexture(thumb){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=THUMB_SIZE;
+ const art=artPixels(thumb);const canvas=document.createElement('canvas');canvas.width=canvas.height=THUMB_SIZE;
  const ctx=canvas.getContext('2d');
  for(let y=0;y<THUMB_SIZE;y++)for(let x=0;x<THUMB_SIZE;x++){
-  const v=thumb[y*THUMB_SIZE+x];if(!v)continue;ctx.fillStyle=PALETTE[v]||'#f2efe5';ctx.fillRect(x,y,1,1);
+  const v=art[y*THUMB_SIZE+x];if(!v)continue;ctx.fillStyle=PALETTE[v]||'#f2efe5';ctx.fillRect(x,y,1,1);
  }
  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.magFilter=THREE.NearestFilter;
  return texture;
