@@ -390,10 +390,13 @@ export function shapeHit(tool,from,to,options={}){
  const x0=Math.min(from.x,to.x),x1=Math.max(from.x,to.x),y0=Math.min(from.y,to.y),y1=Math.max(from.y,to.y);
  const cx=(x0+x1)/2,cy=(y0+y1)/2,rx=(x1-x0)/2,ry=(y1-y0)/2;
  if(tool==='line'){
-  const r=options.radius||2.5,dx=x1-x0,dy=y1-y0,len=dx*dx+dy*dy;
+  // 直线要认起止点的有符号方向：min/max 出来的包围盒差值恒为非负，往左上/左下拖会被翻成
+  // 右下，方向只剩 90°（v1.2.14 修）。中点用 (from+to)/2，两个方向算出来是同一个点。
+  const r=options.radius||2.5,lx=(from.x+to.x)/2,ly=(from.y+to.y)/2;
+  const ddx=to.x-from.x,ddy=to.y-from.y,ll=ddx*ddx+ddy*ddy;
   return (x,y)=>{
-   let t=len?((x-cx)*dx+(y-cy)*dy)/len:0;t=Math.max(-.5,Math.min(.5,t));
-   const px=cx+dx*t,py=cy+dy*t;
+   let t=ll?((x-lx)*ddx+(y-ly)*ddy)/ll:0;t=Math.max(-.5,Math.min(.5,t));
+   const px=lx+ddx*t,py=ly+ddy*t;
    return (x-px)**2+(y-py)**2<=r*r;
   };
  }

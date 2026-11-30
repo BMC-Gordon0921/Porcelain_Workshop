@@ -57,6 +57,22 @@ test('shapeHit 只会命中形状本身，画一条线不会糊满整块画布',
   assert.equal(stamp(50, 20), false);
 });
 
+// v1.2.14 回归：直线以前用 min/max 包围盒算方向，dx/dy 恒为非负，只剩右下 90°。
+// 这里用「右上对角线」当判据：方向保住了才会命中 (40,60)/(60,40)，翻成右下就会命中 (40,40)。
+test('直线可以从起点往任意方向拉出来，不只剩右下 90°', () => {
+  const up = shapeHit('line', {x: 30, y: 70}, {x: 70, y: 30}, {radius: 2});
+  assert.equal(up(40, 60), true, '右上方向线上的点');
+  assert.equal(up(60, 40), true, '右上方向线上的点');
+  assert.equal(up(40, 40), false, '被翻成右下的那条线不该出现');
+  assert.equal(up(60, 60), false, '被翻成右下的那条线不该出现');
+  const left = shapeHit('line', {x: 80, y: 40}, {x: 20, y: 40}, {radius: 2});
+  assert.equal(left(50, 40), true, '往左拖仍停在原直线上');
+  assert.equal(left(50, 55), false);
+  const corner = shapeHit('line', {x: 60, y: 60}, {x: 10, y: 10}, {radius: 2});
+  assert.equal(corner(35, 35), true, '往左上角拖落在起止点之间');
+  assert.equal(corner(60, 10), false, '不许跳到另一条对角线');
+});
+
 test('一级台能画直线与矩形，多边形要等二级台', () => {
   const c = shaped();
   assert.equal(c.paintShape('rect', {x: 34, y: 30}, {x: 78, y: 52}, {color: c.paintMaterial}), true);
