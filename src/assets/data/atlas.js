@@ -52,7 +52,7 @@ export const ATLAS = {
         },
         {
           name: {zh: '青花缠枝牡丹纹罐', en: 'Blue-and-white jar with peony scroll'},
-          dynasty: {zh: '明·永乐', en: 'Ming, Yongle reign'},
+          dynasty: {zh: '明 · 永乐', en: 'Ming, Yongle reign'},
           collection: {zh: '故宫博物院', en: 'The Palace Museum, Beijing'},
           summary: {
             zh: '永乐、宣德时期的青花把钴料洗得更干净，发色变得明亮，浓淡靠水调和笔触控制，不再靠料里的铁。缠枝改成牡丹，花朵更大、藤蔓更松，留出的白地也更多——同样的题材，因为会「留白」而显得从容。牡丹的花瓣靠渲染，藤蔓靠细线，两种笔法在同一件器物上分工清楚，看一件就能认出这一朝的路数。',
@@ -104,7 +104,7 @@ export const ATLAS = {
       artifacts: [
         {
           name: {"zh":"窑变花釉双耳瓶","en":"Flambé-glazed vase with two handles"},
-          dynasty: {"zh":"清·乾隆","en":"Qing · Qianlong"},
+          dynasty: {"zh":"清 · 乾隆","en":"Qing · Qianlong"},
           collection: {"zh":"景德镇中国陶瓷博物馆展陈","en":"Displayed at Jingdezhen China Ceramic Museum"},
           model: "qianlong-flambe-double-ear-vase",
           summary: {"zh":"紫红底釉中有蓝色流痕，盘口较浅，折肩连接收束的长颈与鼓腹。背面釉流按主图推定，底部尺寸为估建。 可以先对照器口、肩腹和底足的比例，再从侧面看纹带与器形的起伏如何衔接。图鉴中的模型是按目前可以核对的图像制作的对照样件，可从不同角度辨认装饰的分区和连接。","en":"Blue glaze runs through a purple-red ground below the pale rim. The glaze flows on the back are reconstructed."},
@@ -134,7 +134,7 @@ export const ATLAS = {
       artifacts: [
         {
           name: {"zh":"天蓝釉云耳梅瓶","en":"Sky-blue meiping with cloud ornaments"},
-          dynasty: {"zh":"清·康熙","en":"Qing · Kangxi"},
+          dynasty: {"zh":"清 · 康熙","en":"Qing · Kangxi"},
           collection: {"zh":"景德镇中国陶瓷博物馆","en":"Jingdezhen China Ceramic Museum"},
           model: "kangxi-cloud-ear-vase",
           summary: {"zh":"器身丰肩收腹，颈部有一道弦纹，两侧以凸起云饰打破光素轮廓。旋转时可观察天蓝釉在凸饰上的变化。 可以先对照器口、肩腹和底足的比例，再从侧面看纹带与器形的起伏如何衔接。图鉴中的模型是按目前可以核对的图像制作的对照样件，可从不同角度辨认装饰的分区和连接。","en":"A full shoulder narrows towards the foot. Raised cloud ornaments interrupt the otherwise smooth sky-blue glaze."},
@@ -194,11 +194,11 @@ export const ATLAS = {
       artifacts: [
         {
           name: {"zh":"白釉锥花三壶连通器","en":"White-glazed connected three-vessel form"},
-          dynasty: {"zh":"明·永乐","en":"Ming · Yongle"},
+          dynasty: {"zh":"明 · 永乐","en":"Ming · Yongle"},
           collection: {"zh":"景德镇御窑厂遗址","en":"Jingdezhen Imperial Kiln Site"},
           model: "yongle-connected-vessels",
           summary: {"zh":"三壶与上部相连，上部有镂孔，转动模型可看清三个支撑点和弯臂。器物用途仍有不同解释，内部通路待核实。 可以先对照器口、肩腹和底足的比例，再从侧面看纹带与器形的起伏如何衔接。图鉴中的模型是按目前可以核对的图像制作的对照样件，可从不同角度辨认装饰的分区和连接。","en":"Three lower vessels join a perforated upper section. Rotate the model to see the supports and curved arms. Its use remains debated."},
-          source: {"zh":"图像及器物资料","en":"Object and image reference","url":"https://m.fx361.com/news/2021/0302/7602990.html","publisher":"景德镇御窑厂遗址","verifiedAt":"2026-11-29"}
+          source: {"zh":"图像及器物资料","en":"Object and image reference","url":"http://www.jdzyybwy.com/jdzmu/frontend/pg/article/id/CI00005210","publisher":"景德镇御窑博物院","verifiedAt":"2026-11-30"}
         },
         {
           name: {zh: '官样青花碗（打碎件）', en: 'Official bowl, smashed reject'},
@@ -224,7 +224,7 @@ export const ATLAS = {
       artifacts: [
         {
           name: {"zh":"素三彩鸭形香薰","en":"Duck-shaped sancai censer"},
-          dynasty: {"zh":"明·成化","en":"Ming · Chenghua"},
+          dynasty: {"zh":"明 · 成化","en":"Ming · Chenghua"},
           collection: {"zh":"景德镇御窑厂出土类型","en":"Excavated at the Jingdezhen Imperial Kiln Site"},
           model: "chenghua-duck-study",
           summary: {"zh":"留意鸭喙、羽翼、盖身分界与镂空台座。模型按故宫与景德镇两院复修件制成，未见一侧参照可见侧重建。 可以先对照器口、肩腹和底足的比例，再从侧面看纹带与器形的起伏如何衔接。图鉴中的模型是按目前可以核对的图像制作的对照样件，可从不同角度辨认装饰的分区和连接。","en":"Look for the beak, wings, lid seam, and pierced pedestal. The unseen side is reconstructed from the documented side."},
@@ -232,7 +232,7 @@ export const ATLAS = {
         },
         {
           name: {zh: '郎窑红釉瓶', en: 'Langyao red vase'},
-          dynasty: {zh: '清·康熙', en: 'Qing, Kangxi reign'},
+          dynasty: {zh: '清 · 康熙', en: 'Qing, Kangxi reign'},
           collection: {zh: '景德镇中国陶瓷博物馆', en: 'Jingdezhen China Ceramic Museum'},
           summary: {
             zh: '郎窑红一般认为与康熙朝督陶官郎廷极相关，是一种铜红釉，颜色比祭红更艳、釉面开片更明显，口沿露胎、足边釉积成深色一圈。它把原本用于礼制的红色变成了可以摆在案头的观赏器。这种釉在烧成时会流动，口沿因此露胎、足边积釉，这两处正是分辨它的要点；同一批里能出一件正色的，就算难得。',
@@ -254,7 +254,7 @@ export const ATLAS = {
       artifacts: [
         {
           name: {zh: '御窑落选品堆积层', en: 'Reject stratum at the imperial kiln'},
-          dynasty: {zh: '明·成化至嘉靖', en: 'Ming, Chenghua to Jiajing'},
+          dynasty: {zh: '明 · 成化至嘉靖', en: 'Ming, Chenghua to Jiajing'},
           collection: {zh: '御窑厂遗址公园', en: 'Imperial Kiln Site Park'},
           summary: {
             zh: '御窑遗址的探方里，碎片按时代一层压一层，堆积较厚。部分层位可与文献记载的烧造相对应，于是「某年烧了什么、烧坏了多少」第一次有了实物对照。碎片上的落款、釉色、胎土，让研究者能把传世器的年代往前推几十年。层与层之间的土色、颗粒也不同，考古人员靠这些细小的差别切分年代。',
@@ -264,7 +264,7 @@ export const ATLAS = {
         },
         {
           name: {"zh":"青花石榴花纹花口折沿盘","en":"Lobed dish with blue-and-white pomegranate blossoms"},
-          dynasty: {"zh":"明·洪武","en":"Ming · Hongwu"},
+          dynasty: {"zh":"明 · 洪武","en":"Ming · Hongwu"},
           collection: {"zh":"景德镇御窑厂遗址展陈","en":"Displayed at the Jingdezhen Imperial Kiln Site"},
           model: "hongwu-pomegranate-dish",
           summary: {"zh":"展柜照记录了盘心花纹、浅内壁和折沿分区。翻阅时可由盘心看向花口，背面细节仍待同件实物核对。 可以先对照器口、肩腹和底足的比例，再从侧面看纹带与器形的起伏如何衔接。图鉴中的模型是按目前可以核对的图像制作的对照样件，可从不同角度辨认装饰的分区和连接。","en":"Read the decoration from the centre to the lobed rim. The visible design follows a display photograph; the back is provisional."},
