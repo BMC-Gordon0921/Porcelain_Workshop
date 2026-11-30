@@ -541,6 +541,7 @@ kbd{background:var(--xz-paper-0);border:1px solid var(--xz-line);border-bottom-w
 .atlas-read-sources small{color:var(--xz-ink-3)}
 .atlas-term{margin-top:8px;padding:8px 10px;border-left:3px solid var(--xz-zhu);background:var(--xz-paper-1)}
 .atlas-term b{font-size:var(--xz-fs-sm);color:var(--xz-ink)}
+.atlas-story h4{margin:0;font-size:var(--xz-fs-sm);color:var(--xz-ink)}
 .atlas-term p{font-size:var(--xz-fs-sm);line-height:1.7;color:var(--xz-ink-2);margin:4px 0 0}
 /* v1.2 新控件：实时形状分、窑变面板与结果、升级面板的三级价目、鼠标新手入口 */
 .shape-readout{display:inline-flex;align-items:baseline;gap:6px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
@@ -981,3 +982,37 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 
 #cabinet-preview{touch-action:none;cursor:grab}
 #cabinet-preview:active{cursor:grabbing}
+
+/* ── 作品相册 / 自由创作（v1.3.1）────────────────────────────────────── */
+.album-panel{display:flex;flex-direction:column;gap:12px}
+.album-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.album-chips .board-label{font-size:var(--xz-fs-xs);letter-spacing:.08em;color:var(--xz-ink-3)}
+.album-chip{padding:5px 11px;border:1px solid var(--xz-line);border-radius:999px;background:var(--xz-paper-0);color:var(--xz-ink-2);font:inherit;font-size:var(--xz-fs-xs);cursor:pointer}
+.album-chip.on{border-color:var(--xz-jin);background:var(--xz-paper-1);color:var(--xz-ink);font-weight:600}
+.album-list{display:flex;flex-direction:column;gap:8px}
+.album-row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px;border:1px solid var(--xz-line);border-radius:var(--xz-r-md);background:var(--xz-paper-0)}
+.album-row.open{grid-template-areas:"thumb meta action" ". detail detail"}
+.album-thumb{padding:0;border:0;background:none;cursor:pointer;line-height:0}
+.album-thumb img{width:64px;height:64px;border-radius:var(--xz-r-sm);background:var(--xz-paper-1);image-rendering:pixelated}
+.album-meta{display:flex;flex-direction:column;gap:3px;min-width:0}
+.album-meta strong{font-size:var(--xz-fs-sm);font-weight:600;color:var(--xz-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.album-meta small{font-size:var(--xz-fs-xs);color:var(--xz-ink-3);letter-spacing:.03em}
+.album-expand{padding:5px 10px;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-1);color:var(--xz-ink-2);font:inherit;font-size:var(--xz-fs-xs);cursor:pointer}
+.album-expand[aria-expanded="true"]{border-color:var(--xz-jin);color:var(--xz-ink)}
+.album-detail{grid-area:detail;display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px dashed var(--xz-line)}
+.album-field{display:flex;flex-direction:column;gap:4px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.album-field input,.album-field textarea{padding:6px 8px;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-0);font:inherit;font-size:var(--xz-fs-sm);color:var(--xz-ink);resize:vertical}
+.album-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.album-detail-actions small{font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.free-panel{display:flex;flex-direction:column;gap:12px;align-items:center}
+.free-forms{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.free-form{padding:5px 11px;border:1px solid var(--xz-line);border-radius:999px;background:var(--xz-paper-0);color:var(--xz-ink-2);font:inherit;font-size:var(--xz-fs-xs);cursor:pointer}
+.free-form.on{border-color:var(--xz-cui);background:var(--xz-qing-3);color:var(--xz-ink);font-weight:600}
+.free-stage{padding:10px;border:1px solid var(--xz-line);border-radius:var(--xz-r-md);background:var(--xz-paper-1)}
+.free-stage canvas{display:block;width:min(336px,72vw);height:auto;border-radius:var(--xz-r-sm);touch-action:none}
+.free-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:center}
+.free-colors{display:flex;gap:6px}
+.free-color{width:26px;height:26px;border:1px solid var(--xz-line);border-radius:50%;background:var(--swatch,var(--xz-paper-1));cursor:pointer}
+.free-color.on{box-shadow:0 0 0 2px var(--xz-paper-0),0 0 0 3px var(--xz-jin)}
+.free-size{display:flex;align-items:center;gap:6px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.free-size input{width:96px}

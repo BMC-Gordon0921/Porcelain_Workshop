@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ATLAS_PAGES, isUnlocked, unlockedCount, pageFor, diffLine, pageView} from '../src/atlas.js';
 
+import {ATLAS_STORIES} from '../src/assets/data/atlas-stories.js';
+
 const keys = pages => [...new Set(pages.map(p => `${p.scene}:${p.level}`))].sort();
 
 test('atlas covers all 12 orders (4 scenes x 3 levels) exactly once', () => {
@@ -45,4 +47,17 @@ test('the diff line reads the real shape and paint of your own piece', () => {
   const view = pageView(page, [{scene: 2, level: 1, score: 70, shape: 60, paint: 88, thumb: []}]);
   assert.equal(view.unlocked, true);
   assert.equal(view.piece.score, 70);
+});
+
+test('every atlas entry has one bilingual story grounded in its featured artifact', () => {
+  assert.deepEqual(Object.keys(ATLAS_STORIES).sort(), ATLAS_PAGES.map(page => page.id).sort());
+  for (const page of ATLAS_PAGES) {
+    const story=ATLAS_STORIES[page.id];
+    const featured=page.artifacts[page.hero ?? 0];
+    assert.ok(featured.source?.zh && featured.source?.en, page.id);
+    for (const language of ['zh', 'en']) {
+      assert.ok(story.observe[language].trim().length > 20, page.id);
+      assert.ok(story.tryInWorkshop[language].trim().length > 15, page.id);
+    }
+  }
 });

@@ -26,20 +26,20 @@ import {WORKBENCHES,WORKBENCH_IDS,UPGRADE_COSTS,fireBand,fireRatio,fireGrade,FIR
 import {createKilnPreview} from './kiln-view.js';
 import {PLACES} from './places.js';
 import {createOpening, createCityMap} from './city-map.js';
-import {SculptureChallenge, PRESETS, CAMPAIGN_PRESETS, DESIGNS, createTarget, KILN_GRADES, compareSculpture, artPixels, SIZE, THUMB_SIZE} from './sculpture.js';
+import {SculptureChallenge, PRESETS, CAMPAIGN_PRESETS, DESIGNS, createTarget, KILN_GRADES, compareSculpture, SIZE, PALETTE, COLOR_NAMES} from './sculpture.js';
 import {paletteForTarget} from './assets/data/materials.js';
 import {V12} from './assets/data/v12.js';
 import {PAINT_TOOLS,paintTool,paintToolTier} from './assets/data/paint-tools.js';
 import {SAVE_KEY, SCENES, ORDERS_PER_SCENE} from './campaign.js';
 import {updateQuestRail,enrichResult,refreshSteps} from './redesign.js';
 import {pieceRarity} from './gallery.js';
-import {ATLAS_PAGES, pageView, unlockedCount} from './atlas.js';
-import {ARTIFACT_MODELS, artifactBlurb, artifactImages} from './assets/data/artifacts.js';
-import {canViewArtifact3D, createArtifactViewer} from './artifact-viewer.js';
-import {publicAsset} from './public-assets.js';
+import {ATLAS_PAGES, unlockedCount} from './atlas.js';
+import {createAtlasPanel} from './atlas-panel.js';
+import {pieceImage} from './piece-image.js';
 import {attachEditor, thumbnail, drawSculpture} from './sculpture-view.js';
 import {decalImage} from './decals.js';
 import {createCabinetPreview} from './cabinet-preview.js';
+import {createFreeEditor} from './free-studio.js';
 import {createWorld, STATIONS} from './world.js';
 import {createHeroCarousel} from './hero-carousel.js';
 import {initI18n, setLang, toggleLang, onLangChange, langButtonLabel, getLang} from './i18n.js';
@@ -618,6 +618,117 @@ function openDecal(){
 }
 // 本站展示柜（v1.2.1）：只显示、只操作当前工坊的柜子，别站的作品和柜子不进这个面板。
 // 槽位 = 柜子等级 × 每层格数；题签档位决定等级上限；题签同时解锁柜内纹样装扮（默认不装）。
+// ── 作品相册 / 自由创作（v1.3.1）─────────────────────────────────────────
+// 相册是既有作品的另一种看法：订单、体验课、自由创作三种来源都从 state.albumEntries() 拿，
+// 这里只管显示与改名，不改动交付、评分、图鉴收录那条主链。
+const ALBUM_SCOPES=[['scene','本站'],['all','全部工坊']];
+const ALBUM_FILTERS=[['all','全部'],['free','自由创作']];
+const FREE_COLORS=[1,6,7,8];
+let albumView={scope:'scene',filter:'all',open:null};
+let albumReturn=null,freeEditor=null,freeApi=null,freePendingForm=null,freeColor=6,freeSize=5;
+function albumDate(at){return at?new Date(at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}):'未记录';}
+function albumTitle(entry){return entry.name||L(entry.title)||'未命名';}
+function albumStatus(entry){return entry.kind==='free'?'自由创作':entry.sold?'已售出':entry.displayed?'已陈列':'未陈列';}
+function albumEntriesNow(){
+ const scene=albumView.scope==='scene'?state.scene:null;
+ return state.albumEntries({scene,filter:albumView.filter});
+}
+function albumDetail(entry){
+ const page=entry.kind==='order'?ATLAS_PAGES.find(p=>p.scene===entry.scene&&p.level===entry.level):null;
+ return `<div class="album-detail">
+  <label class="album-field"><span>作品名</span><input type="text" maxlength="20" value="${entry.name.replace(/"/g,'&quot;')}" placeholder="${L(entry.title)}" data-album-name="${entry.key}"/></label>
+  <label class="album-field"><span>心得</span><textarea maxlength="120" rows="2" placeholder="想写点什么？" data-album-note="${entry.key}">${entry.note}</textarea></label>
+  <div class="album-detail-actions">
+   <button type="button" class="secondary-button" data-album-save="${entry.key}">保存资料</button>
+   ${page?`<button type="button" class="secondary-button" data-album-atlas="${page.id}">查看对应文物</button>`:''}
+   ${entry.kind==='free'?`<button type="button" class="secondary-button" data-album-delete="${entry.key}">删除这件</button>`:''}
+   <small>留空即回到默认为止：最多 20 字，心得 120 字。</small>
+  </div></div>`;
+}
+function albumRow(entry){
+ const open=albumView.open===entry.key,title=albumTitle(entry),score=entry.kind==='free'?'':`${entry.score.toFixed(1)} 分`;
+ return `<article class="album-row${open?' open':''}">
+  <button type="button" class="album-thumb" data-album-open="${entry.key}" aria-label="展开 ${title} 的资料"><img src="${pieceImage({thumb:entry.thumb,variant:entry.variant,legacy:false},112)}" alt=""/></button>
+  <div class="album-meta"><strong>${title}</strong><small>${L(SCENES[entry.scene].name)} · ${albumDate(entry.at)}${score?' · '+score:''} · ${albumStatus(entry)}</small></div>
+  <button type="button" class="album-expand" data-album-open="${entry.key}" aria-expanded="${open}">${open?'收起':'资料'}</button>
+  ${open?albumDetail(entry):''}
+ </article>`;
+}
+function openAlbum(patch={}){
+ Object.assign(albumView,patch);
+ const entries=albumEntriesNow(),total=state.albumEntries({scene:albumView.scope==='scene'?state.scene:null}).length;
+ const chips=(list,current,attr)=>list.map(([value,label])=>`<button type="button" class="album-chip${current===value?' on':''}" data-${attr}="${value}" aria-pressed="${current===value}">${label}</button>`).join('');
+ taskShell('album',`${state.sceneInfo.name} · 作品相册`,`作品相册 · ${entries.length} 件`,
+  '按制作时间倒序；正式订单的作品可以直接翻到它对应的图鉴页。',
+  `<div class="album-panel">
+   <div class="album-chips"><span class="board-label">范围</span>${chips(ALBUM_SCOPES,albumView.scope,'album-scope')}<span class="board-label">筛选</span>${chips(ALBUM_FILTERS,albumView.filter,'album-filter')}</div>
+   ${entries.length?`<div class="album-list">${entries.map(albumRow).join('')}</div>`:`<p class="purchase-note">${albumView.filter==='free'?'还没有自由创作的作品：通关本站后在这里开一张新坯。':total?'这一筛选下没有作品。':'还没有作品：完成一单并通过评分就会收进来。'}</p>`}
+  </div>`,
+  '<div class="task-action-row"><button class="secondary-button" id="album-free">自由创作</button><button class="primary-button" id="album-done">回到展示柜</button></div>');
+ $('album-done').onclick=()=>{albumReturn=null;openCabinet();};
+ $('album-free').onclick=()=>{albumReturn={...albumView};openFree();};
+ document.querySelectorAll('[data-album-scope]').forEach(b=>b.onclick=()=>openAlbum({scope:b.dataset.albumScope,open:null}));
+ document.querySelectorAll('[data-album-filter]').forEach(b=>b.onclick=()=>openAlbum({filter:b.dataset.albumFilter,open:null}));
+ document.querySelectorAll('[data-album-open]').forEach(b=>b.onclick=()=>openAlbum({open:albumView.open===b.dataset.albumOpen?null:b.dataset.albumOpen}));
+ document.querySelectorAll('[data-album-save]').forEach(b=>b.onclick=()=>{
+  const key=b.dataset.albumSave,name=document.querySelector(`[data-album-name="${key}"]`)?.value||'',note=document.querySelector(`[data-album-note="${key}"]`)?.value||'';
+  if(state.setEntryMeta(key,{name,note})){save();toast(name.trim()?'作品名已保存。':'已恢复默认作品名。','ok');openAlbum({open:key});}
+ });
+ document.querySelectorAll('[data-album-atlas]').forEach(b=>b.onclick=()=>{
+  albumReturn={...albumView};
+  closeTask();atlasPanel.open(b.dataset.albumAtlas);
+ });
+ document.querySelectorAll('[data-album-delete]').forEach(b=>b.onclick=()=>{
+  if(b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='确定删除？';return;}
+  if(state.deleteFreeWork(b.dataset.albumDelete)){save();toast('这件自由创作已删除。','ok');openAlbum({open:null});}
+ });
+}
+function openFree(){
+ if(!state.freeUnlocked){toast('本站三单都交付过之后才能自由创作。','deny');return;}
+ const forms=state.freeForms(),draft=state.freeDraft;
+ const form=draft?forms.find(f=>f.id===draft.form):null;
+ if(!draft&&!freePendingForm&&forms.length)state.beginFree(forms[0].id);
+ const active=state.freeDraft;
+ taskShell('free',`${state.sceneInfo.name} · 自由创作`,'自由创作 · 空白坯',
+  '选一个你交付过的器型，从空白坯开始画自己的纹样。松手就会自动保存，随时可以回来接着画。',
+  `<div class="free-panel">
+   <div class="free-forms">${forms.map(f=>`<button type="button" class="free-form${active&&active.form===f.id?' on':''}" data-free-form="${f.id}" aria-pressed="${!!active&&active.form===f.id}">${L(f.name)}</button>`).join('')}</div>
+   <div class="free-stage"><canvas id="free-canvas" width="336" height="336" aria-label="自由创作画板"></canvas></div>
+   <div class="free-tools">
+    <div class="free-colors">${FREE_COLORS.map(v=>`<button type="button" class="free-color${v===freeColor?' on':''}" data-free-color="${v}" style="--swatch:${PALETTE[v]}" aria-label="${COLOR_NAMES[v]||'颜色'}"></button>`).join('')}</div>
+    <label class="free-size"><span>笔刷</span><input type="range" id="free-size" min="1" max="14" value="${freeSize}"/></label>
+    <button type="button" class="secondary-button" id="free-undo">撤销</button>
+    <button type="button" class="secondary-button" id="free-redo">重做</button>
+   </div>
+   ${freePendingForm&&(!active||active.form!==freePendingForm)?`<p class="purchase-note">换器型要先放弃手上这张草稿：再点一次「${L((forms.find(f=>f.id===freePendingForm)||{}).name||'')}」就会换成新的一张。</p>`:''}
+  </div>`,
+  '<div class="task-action-row"><button class="secondary-button" id="free-back">回到相册</button><button class="secondary-button" id="free-discard">放弃草稿</button><button class="primary-button" id="free-finish">完成并入册</button></div>');
+ const paint=()=>{if(!state.freeDraft)return;freeEditor=createFreeEditor(state.freeDraft);
+  freeApi=attachEditor($('free-canvas'),freeEditor,{mode:'paint',defaultColor:freeColor,onChange:()=>{},onFinish:()=>{state.saveFreeDraft(freeEditor.piece.pixels);save();},onHint:()=>{},defaults:{guides:false,line:false,bar:true}});
+  freeApi.setRadius(freeSize);freeApi.setColor(freeColor);
+ };
+ paint();
+ document.querySelectorAll('[data-free-form]').forEach(b=>b.onclick=()=>{
+  const id=b.dataset.freeForm,current=state.freeDraft;
+  if(current&&current.form!==id&&freePendingForm!==id){freePendingForm=id;openFree();toast('再点一次就会放弃当前草稿、换成新器型。','warn');return;}
+  if(!state.beginFree(id,{force:true})){toast('这个器型还没解锁：做过一单同款才能自由画。','deny');return;}
+  freePendingForm=null;save();openFree();
+ });
+ document.querySelectorAll('[data-free-color]').forEach(b=>b.onclick=()=>{freeColor=Number(b.dataset.freeColor);document.querySelectorAll('.free-color').forEach(el=>el.classList.toggle('on',el===b));freeApi?.setColor(freeColor);});
+ $('free-size').oninput=e=>{freeSize=Number(e.target.value);freeApi?.setRadius(freeSize);};
+ $('free-undo').onclick=()=>{freeApi?.undo();};
+ $('free-redo').onclick=()=>{freeApi?.redo();};
+ $('free-back').onclick=()=>{openAlbum(albumReturn||{});};
+ $('free-discard').onclick=()=>{if($('free-discard').dataset.confirm!=='1'){$('free-discard').dataset.confirm='1';$('free-discard').textContent='确定放弃？';return;}state.discardFree();save();toast('草稿已放弃。','ok');openAlbum(albumReturn||{});};
+ $('free-finish').onclick=()=>{
+  if(!state.freeDraft||!freeEditor)return;
+  state.saveFreeDraft(freeEditor.piece.pixels);
+  const work=state.finishFree();
+  if(!work){toast('这张草稿已经入册过了。','deny');return;}
+  save();sound('coin');toast('已入册：可以去相册改名、写心得。','ok');openAlbum({filter:'all',open:work.id});
+ };
+}
+
 function openCabinet(){
  const scene=state.scene,sign=state.signInfo(scene),mult=state.signMultiplier(scene),cab=state.cabinetOf(scene),open=state.cabinetOpenSlots(scene),
   max=state.cabinetMaxLevel(scene),cost=state.cabinetUpgradeCost(scene),slots=state.cabinetSlots(scene),
@@ -636,8 +747,9 @@ function openCabinet(){
    <div class="cabinet-block"><span class="board-label">扩格与装扮</span><button type="button" class="secondary-button" id="cabinet-upgrade" ${cost===null||state.money<cost?'disabled':''}>${cost===null?`已达上限 Lv${max}（${sign?sign.name:'题签'}档位）`:`升到 Lv${cab.level+1} · ${cost} 币`}</button><button type="button" class="secondary-button" id="cabinet-skin" ${sign?'':'disabled'} aria-pressed="${skinOn}">${sign?(skinOn?'撤下纹样装扮':'铺上本站纹样装扮'):'签下本站题签后解锁装扮'}</button></div>
    ${sellable.length?'<div class="cabinet-block"><button type="button" class="secondary-button" id="cabinet-sell" aria-controls="cabinet-sale" aria-expanded="false">出售作品</button></div><section class="cabinet-sale" id="cabinet-sale" aria-label="出售作品" hidden></section>':''}
    <p class="purchase-note">本站离线收益 ×${mult.toFixed(1)} · ${sign?`题签：${sign.name}`:'未签题签'} · 剩余 ${state.money} 币</p></div></div>`,
-  '<div class="task-action-row"><button class="primary-button" id="cabinet-done">回到工坊</button></div>');
+  '<div class="task-action-row"><button class="secondary-button" id="album-open">作品相册</button><button class="primary-button" id="cabinet-done">回到工坊</button></div>');
  $('cabinet-done').onclick=closeTask;
+ $('album-open').onclick=()=>openAlbum({open:null});
  if(sellable.length)setupCabinetSale(sellable);
  $('cabinet-upgrade').onclick=()=>{syncClocks();if(state.upgradeCabinet()){save();updateUI();sound('coin');openCabinet();}};
  $('cabinet-skin').onclick=()=>{if(state.toggleCabinetSkin()!==false){save();updateUI();openCabinet();}};
@@ -678,73 +790,16 @@ function setupCabinetSale(pieces){
  };
 }
 function ratingLabel(rarity){return rarity==='master'?'绝品':rarity==='fine'?'精品':'普通';}
-// 28×28 缩略图还原成 112×112，直接复用现有画法。
-function thumbPixels(thumb){const out=new Array(SIZE*SIZE).fill(0),step=SIZE/THUMB_SIZE;for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)out[y*SIZE+x]=thumb[Math.floor(y/step)*THUMB_SIZE+Math.floor(x/step)]||0;return out;}
-// 展示柜与图鉴的缩略图走窑变展示层：像素不变，只在渲染时换色。
-function pieceImage(piece,size=128){return thumbnail(artPixels(thumbPixels(piece.thumb)),size,{background:false,variant:piece.variant,smooth:!piece.legacy});}
-
-
-// 图鉴（v1.2.1）：四站抽屉 + 卡片墙。卡片只放真品图、名字、区域；点开看真品大图与自己的这一件，
-// 再点「了解详情」读真实历史与工艺。一个仿制品只对应一件真品（page.hero），其余只作同纹样参照。
 // 数据文件里中英双份的字段（name/task/summary/source…）按当前语言取；纯字符串原样返回。
 const L=text=>typeof text==='string'?text:(text&&(text[getLang()]||text.zh))||'';
-const atlasHero=page=>page.artifacts[page.hero||0];
-let atlasFocus=null;
-function openAtlas(){
-  atlasFocus=null;
-  taskShell('atlas','','瓷器图鉴',`${unlockedCount(state.pieces)} / ${ATLAS_PAGES.length} 页已收录`,'<div id="atlas-content"></div>','<div class="task-action-row"><button class="primary-button" id="atlas-done">回到图鉴</button></div>');
-  renderAtlas();
-}
-function renderAtlas(){
-  const host=$('atlas-content'),page=atlasFocus&&ATLAS_PAGES.find(p=>p.id===atlasFocus.id);
-  if(activeTask?.preview){activeTask.preview.dispose();activeTask.preview=null;}
-  host.innerHTML=!page?atlasWallMarkup():atlasFocus.read?atlasReadMarkup(page):atlasShowcaseMarkup(page);
-  const stage=host.querySelector('[data-artifact-view]');
-  if(stage){const viewer=createArtifactViewer(stage,{id:stage.dataset.artifactView});if(viewer)activeTask.preview=viewer;else stage.replaceWith(atlasArtifactImage(page));}
-  document.querySelector('.task-panel').scrollTop=0;
-  for(const el of host.querySelectorAll('[data-atlas-open]'))el.onclick=()=>{atlasFocus={id:el.dataset.atlasOpen,read:false};renderAtlas();host.querySelector('[data-atlas-back]').focus({preventScroll:true});};
-  const back=host.querySelector('[data-atlas-back]');
-  if(back)back.onclick=()=>{atlasFocus=page&&atlasFocus.read?{id:page.id,read:false}:null;renderAtlas();};
-  const read=host.querySelector('[data-atlas-read]');
-  if(read)read.onclick=()=>{atlasFocus={id:page.id,read:true};renderAtlas();host.querySelector('[data-atlas-back]').focus({preventScroll:true});};
-  // 底部按钮跟着层级走：卡片墙才是出口，抽屉与详情页只退回图鉴。
-  const done=$('atlas-done');
-  if(done){done.textContent=page?'回到图鉴':'回到工坊';done.onclick=page?()=>{atlasFocus=null;renderAtlas();}:closeTask;}
-}
-function atlasWallMarkup(){
-  return `<p class="atlas-note">按工坊分四个抽屉。收录过对应的单子才翻开，集齐一站 3 页可领 120 币一次性奖励。</p><div class="atlas-drawers">${SCENES.map((scene,i)=>{
-    const pages=ATLAS_PAGES.filter(p=>p.scene===i);
-    const got=pages.filter(p=>pageView(p,state.pieces).unlocked).length;
-    return `<details class="atlas-drawer"${i===state.scene?' open':''}><summary><span class="atlas-drawer-name">0${i+1} · ${scene.name}</span><span class="terra-chip">${got} / ${pages.length} 页</span></summary><div class="atlas-cards">${pages.map(page=>{
-      const view=pageView(page,state.pieces),hero=atlasHero(page);
-      return `<button type="button" class="atlas-card ${view.unlocked?'':'locked'}" data-atlas-open="${page.id}" aria-label="${L(hero.name)}${view.unlocked?'':` · 收录这一单后可翻页`}"><img class="atlas-card-art" src="${publicAsset(artifactImages(hero.model).thumb)}" alt="" loading="lazy"/><b>${L(hero.name)}</b><span class="terra-chip">${scene.name}</span>${view.unlocked?'':'<span class="atlas-card-lock" aria-hidden="true">待收录</span>'}</button>`;
-    }).join('')}</div></details>`;
-  }).join('')}</div>`;
-}
-function atlasArtifactImage(page){
-  const hero=atlasHero(page);
-  const figure=document.createElement('figure');figure.className='atlas-showcase-art';
-  const img=document.createElement('img');img.src=publicAsset(artifactImages(hero.model).full);img.alt=L(hero.name);
-  figure.append(img);return figure;
-}
-function atlasShowcaseMarkup(page){
-  const view=pageView(page,state.pieces),hero=atlasHero(page);
-  const stage=canViewArtifact3D()
-    ?`<canvas class="atlas-showcase-canvas" data-artifact-view="${hero.model}" aria-label="${L(hero.name)}，拖动旋转"></canvas><span class="atlas-view-hint">拖动旋转</span>`
-    :`<img src="${publicAsset(artifactImages(hero.model).full)}" alt="${L(hero.name)}"/>`;
-  const mine=view.unlocked
-    ?`<div class="atlas-mine"><figure><img src="${pieceImage(view.piece,224)}" alt="你的这件"/></figure><dl>${[['形状',view.diff.shape],['上色',view.diff.paint],['得分',view.diff.score]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v===null||v===undefined?'—':v}</dd></div>`).join('')}</dl><span class="terra-chip">${view.piece.sold?'已售出':'你的这件'}</span></div><p class="atlas-mine-blurb">${artifactBlurb(hero.model,getLang())}</p><button type="button" class="primary-button atlas-read-entry" data-atlas-read>了解详情 <span aria-hidden="true">→</span></button>`
-    :`<p class="atlas-mine-blurb">收录这一单后可翻页。</p>`;
-  return `<button type="button" class="atlas-back" data-atlas-back><span aria-hidden="true">←</span> 全部图鉴</button><article class="atlas-showcase"><figure class="atlas-showcase-art">${stage}</figure><div class="atlas-showcase-info"><span class="terra-chip">${SCENES[page.scene].name}</span><h3>${L(hero.name)}</h3><small>${L(hero.dynasty)} · ${L(hero.collection)}</small>${mine}</div></article>`;
-}
-function atlasReadMarkup(page){
-  const hero=atlasHero(page);
-  const stage=canViewArtifact3D()
-    ?`<canvas class="atlas-read-canvas" data-artifact-view="${hero.model}" aria-label="${L(hero.name)}，拖动旋转"></canvas><span class="atlas-view-hint">拖动旋转</span>`
-    :`<img src="${publicAsset(artifactImages(hero.model).full)}" alt="${L(hero.name)}"/>`;
-  const source=(a)=>{const s=a.source||{},label=L(s)||'馆藏说明';return `<li>${s.url?`<a href="${s.url}" target="_blank" rel="noreferrer noopener">${label}</a>`:`<span>${label}</span> <small>未附在线页面</small>`}${s.verifiedAt?` <small>核对于 ${s.verifiedAt}</small>`:''}</li>`;};
-  return `<button type="button" class="atlas-back" data-atlas-back><span aria-hidden="true">←</span> 返回</button><article class="atlas-read"><figure>${stage}</figure><h3>${L(hero.name)}</h3><p class="atlas-read-meta">${L(hero.dynasty)} · ${L(hero.collection)}</p><p class="atlas-read-summary">${L(hero.summary)}</p><section class="atlas-term"><b>工艺词条 · ${L(page.term)}</b><p>${L(page.termText)}</p></section><footer class="atlas-read-sources"><b>来源</b><ul>${source(hero)}</ul></footer></article>`;
-}
+const atlasPanel=createAtlasPanel({
+ getState:()=>state,taskShell,closeTask,
+ setPreview(preview){
+  activeTask.preview?.dispose();
+  activeTask.preview=preview;
+ },
+});
+const openAtlas=atlasPanel.open;
 function openSettlement(settlement){
  const hours=Math.floor(settlement.hours),mins=Math.round((settlement.hours-hours)*60);
  const rows=settlement.perScene.map(row=>`<span>${SCENES[row.scene].name} · ${row.count} 件 · 原始 ${row.raw} 币 × 题签 ×${row.multiplier.toFixed(1)} = ${row.coins} 币</span>`).join('');
@@ -1017,7 +1072,7 @@ window.addEventListener('popstate',()=>{
 });
 document.addEventListener('click',e=>{if(e.target.closest('[data-lang-toggle]'))toggleLang();});
 function refreshLang(){document.querySelectorAll('[data-lang-toggle]').forEach(b=>{b.textContent=langButtonLabel();if(b.id==='lang-toggle')labelToolbar(b.id);b.setAttribute('aria-label',document.documentElement.lang==='en'?'切换到中文':'Switch to English');});}
-onLangChange(()=>{refreshLang();refreshSettingsLabel();});initI18n();refreshLang();refreshSettingsLabel();
+onLangChange(()=>{refreshLang();refreshSettingsLabel();if(activeTask?.kind==='atlas')atlasPanel.refresh();});initI18n();refreshLang();refreshSettingsLabel();
 if(import.meta.env.DEV)window.__terra={get state(){return state;},stations:STATIONS.map(s=>({id:s.id,x:s.x,z:s.z,w:s.w,d:s.d})),teleport:id=>{const s=STATIONS.find(v=>v.id===id);if(!s)return false;world.player.group.position.x=s.x;world.player.group.position.z=s.z+s.d/2+0.62;return true;},world,sfx,music,closeTask,showHelp,hideHelp,openStation,openKiln,openUpgrades,syncClocks,openJourney,openCityMap,setLang,toggleLang,enter:enterGame,openChangelog,toggleRotate:rot=>void toggleRotate(rot),coach:{enable:enableCoach,restart:()=>{enableCoach();tutorialKey='';updateTutorial();}},refresh:()=>updateUI()};
 installPreviewRetry($('app'));updateUI();requestAnimationFrame(frame);maybeShowChangelog();
 // 切后台/退出前把去抖中的存档落盘，容器里可能随时冻结页面
