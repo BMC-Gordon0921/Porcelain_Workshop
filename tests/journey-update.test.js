@@ -95,26 +95,24 @@ test('manual carousel selection wraps and cancels an in-progress fade',()=>{
  c.tick(4.99);assert.equal(c.index,3);c.show(4);assert.equal(c.index,0);assert.equal(c.idle,0);
 });
 
-test('体验课按 60% 纹样覆盖推进，撤销重做与旧档使用相同判定',()=>{
+test('体验课落一笔即开放窑炉，撤销至空白后回到上色',()=>{
  const c=new SculptureChallenge();
  c.advanceTutorial('move');c.collectClay();
- wheelStroke(c);carveStroke(c);paintStroke(c);
- assert.equal(c.tutorial.step,'paint');
+ wheelStroke(c);carveStroke(c);
  assert.equal(c.fire(),false);
- const old=c.serialize();
- old.tutorial.step='kiln';
- assert.equal(SculptureChallenge.restore(old).tutorial.step,'paint');
-
- // 五个相邻像素可以用三笔精确达到门槛。
- c.target.fill(0);c.piece.pixels.fill(0);
- for(let x=50;x<55;x++){c.target[50*SIZE+x]=c.paintMaterial;c.piece.pixels[50*SIZE+x]=1;}
- for(let x=50;x<53;x++){
-  c.beginStroke();c.stroke(x+.5,50.5,x+.5,50.5,.4,'paint',c.paintMaterial);c.finishStroke();
- }
- assert.equal(c.paintCoverage,.6);
+ assert.equal(c.startStation('paint'),true);
+ const i=c.piece.pixels.findIndex((v,i)=>v===1&&c.target[i]===1);
+ const x=i%SIZE+.5,y=Math.floor(i/SIZE)+.5;
+ c.beginStroke();assert.equal(c.stroke(x,y,x,y,.4,'paint',c.paintMaterial),true);
+ assert.equal(c.nextStation(),'paint');
+ assert.equal(c.finishStroke(),true);
+ assert.equal(c.paintCoverage,0);
  assert.equal(c.nextStation(),'kiln');
  assert.equal(c.undo(),true);
  assert.equal(c.nextStation(),'paint');
+ const old=c.serialize();old.tutorial.step='kiln';
+ assert.equal(SculptureChallenge.restore(old).tutorial.step,'paint');
  assert.equal(c.redo(),true);
  assert.equal(c.nextStation(),'kiln');
+ assert.equal(c.fire(),true);
 });

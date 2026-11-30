@@ -56,12 +56,13 @@ export function fireGrade(seconds,duration=FIRE_DURATION){
  return ratio>=FIRE_RATIO_PERFECT?'perfect':ratio>=FIRE_RATIO_GOOD?'good':'plain';
 }
 export function fireRatio(seconds){const total=Math.max(1e-9,seconds.perfect+seconds.good+seconds.fair);return (seconds.perfect+seconds.good*.5)/total;}
-export function orderIncome(base,{kiln=1,serve=1,passed=false,elapsedMs=0,eligible=false,firstPass=false,limitMs=EFFICIENCY_LIMIT_MS}={}){
+export function orderIncome(base,{kiln=1,refire=1,serve=1,passed=false,elapsedMs=0,eligible=false,firstPass=false,limitMs=EFFICIENCY_LIMIT_MS}={}){
  const kilnEarned=Math.round(base*kiln),regularEarned=Math.round(base*kiln*serve);
  const limit=Number.isFinite(limitMs)&&limitMs>0?limitMs:EFFICIENCY_LIMIT_MS;
  const efficient=passed&&eligible&&elapsedMs<=limit;
  const efficiencyBonus=efficient?Math.round(regularEarned*.2):0,firstPassBonus=firstPass?FIRST_PASS_BONUS:0;
- return {regularEarned,kilnBonus:kilnEarned-base,serveBonus:regularEarned-kilnEarned,efficiencyBonus,firstPassBonus,earned:regularEarned+efficiencyBonus+firstPassBonus,efficiency:{elapsedMs,limitMs:limit,eligible,qualified:efficient}};
+ const refireBonus=Math.round(base*(refire-1));
+ return {regularEarned,refireBonus,kilnBonus:kilnEarned-base,serveBonus:regularEarned-kilnEarned,efficiencyBonus,firstPassBonus,earned:regularEarned+refireBonus+efficiencyBonus+firstPassBonus,efficiency:{elapsedMs,limitMs:limit,eligible,qualified:efficient}};
 }
 export const formatElapsed=ms=>`${String(Math.floor(ms/60000)).padStart(2,'0')}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}`;
 export function clockPolicy({started,helpOpen,hidden,focused,hasClay,canWork,kind,idle=false}){

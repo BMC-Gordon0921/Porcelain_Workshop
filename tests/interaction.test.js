@@ -13,7 +13,7 @@ const paint=c=>{assert.equal(c.startStation('paint'),true);assert.equal(c.stroke
 // 施釉：单色釉单与釉下彩单都在彩绘之后（v1.2.5 起单色釉也要画一遍）。必须先有器形，且必须在施釉台上。
 const glaze=c=>{assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();};
 // v1.2.6 取消复烧：所有工艺都是「制胚 → 上色 → 一次烧成」，没有烧后补绘这一步。
-// 备一件能入窑的活：形制手推、彩绘一笔；纹样要按目标盖到六成才算画完（v1.2.5 单色釉单也一样）。
+// 备一件能入窑的活：形制手推、彩绘一笔。
 const prepare=(c,pixels)=>{c.collectClay();shape(c);paint(c);c.piece.pixels=pixels?pixels.slice():c.target.map((v,i)=>v>1?v:c.piece.pixels[i]);glaze(c);};
 const fire=(c,p=1)=>{if(!c.hasGlaze)glaze(c);assert.equal(c.fire(),true);if(p===1){c.tick(60);return;}c.kiln.seconds=p===.66?{perfect:10,good:1.5,fair:.5}:{perfect:0,good:10,fair:2};c.kiln.remaining=0;c.finishFiring();};
 const restore=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
@@ -83,4 +83,29 @@ test('three minimum passes still pay for a decal with fair firing',()=>{
   for(let rows=1;rows<SIZE;rows++){const cut=c.target.map((v,i)=>Math.floor(i/SIZE)<rows?0:v);const px=cut.map((v,i)=>c.target[i]>1?c.target[i]:v);const score=compareSculpture(px,c.target).score;if(score>=80&&score<90){c.piece.pixels=px;break;}}
   glaze(c);fire(c);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.baseEarned,80);}
  assert.equal(c.money,468);assert.equal(c.buyDecal(),true);assert.equal(c.money,468-V12.signTiers[0].price);
+});
+
+test('首烧与窑变独立结算，存档中的复烧可以续烧',()=>{
+ const c=new SculptureChallenge({tutorial:false});prepare(c,c.target);fire(c,.55);
+ assert.equal(c.kilnResult.multiplier,1.1);
+ assert.equal(c.fire('normal',{second:true}),true);
+ c.tick(2);
+ let saved=restore(c);
+ assert.equal(saved.kiln.remaining,c.kiln.remaining);
+ assert.equal(saved.kiln.stoking,false);
+ assert.equal(saved.canSubmit,false);
+ saved.kiln.seconds={perfect:12,good:0,fair:0};
+ saved.finishFiring();
+ saved=restore(saved);
+ const r=saved.submit();
+ assert.equal(r.kiln.grade,'good');
+ assert.equal(r.kiln.multiplier,1.1);
+ assert.equal(r.kilnBonus,10);
+ assert.equal(r.refire.grade,'perfect');
+ assert.equal(r.refire.multiplier,1.25);
+ assert.equal(r.refireBonus,25);
+ assert.equal(r.efficiencyBonus,22);
+ assert.equal(r.earned,217);
+ assert.equal(restore(saved).results[0].refireBonus,25);
+ assert.equal(restore(saved).money,217);
 });
