@@ -22,12 +22,48 @@ test('60–79% submissions pay without unlocking the next level or paying twice'
  assert.ok(dropped,'need a 60–79 score');c.piece.pixels=dropped;glaze(c);
  c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,false);assert.equal(r.earned,rewardForScore(score));assert.equal(c.money,r.earned);assert.equal(c.level,0);assert.equal(c.attempt,2);assert.equal(c.hasClay,false);assert.equal(c.submit().earned,0);assert.equal(c.money,r.earned);
 });
-test('the sign shop requires three passes and one tier price suffices',()=>{
+test('题签可提前买，集满半数图鉴后落签，保留正在制作的第三单',()=>{
  const price=V12.signTiers[0].price;
- const c=new SculptureChallenge({tutorial:false});c.money=price;assert.equal(c.buyDecal(),false);assert.equal(c.money,price);
- passThree(c);c.money=price-1;assert.equal(c.buyDecal(),false);assert.equal(c.money,price-1);
- c.money=price;assert.equal(c.canPurchase,true);assert.equal(c.buyDecal(1),true);assert.equal(c.money,0);assert.equal(c.phase,'decal');assert.equal(c.signTier(),1);assert.equal(c.buyDecal(),false);assert.equal(c.money,0);
- assert.equal(c.nextScene(),false);assert.equal(c.startStation('paint'),false);
+ let c=new SculptureChallenge({tutorial:false});
+ c.money=price-1;assert.equal(c.buyDecal(),false);
+ c.money=price;c.collectClay();shape(c);
+ const pixels=c.piece.pixels.slice();
+ assert.equal(c.canPurchase,true);assert.equal(c.buyDecal(1),true);
+ assert.equal(c.money,0);assert.equal(c.phase,'levels');assert.deepEqual(c.piece.pixels,pixels);
+ c=restore(c);assert.equal(c.signTier(),1);assert.equal(c.hasClay,true);assert.deepEqual(c.piece.pixels,pixels);
+ assert.equal(c.buyDecal(),false);assert.equal(c.applyDecal(),false);assert.equal(c.canSelectScene(1),false);
+ pass(c);
+ assert.equal(c.applyDecal(),false);assert.equal(c.canSelectScene(1),false);
+ pass(c);
+ assert.equal(c.atlasPages(),2);
+ assert.equal(c.canSelectScene(1),true);assert.equal(c.canChoosePractice,false);
+ c.collectClay();shape(c);
+ const third=c.piece.pixels.slice(),before=Date.now();
+ assert.equal(c.applyDecal(),true);assert.ok(c.signedAt>=before);assert.equal(c.phase,'levels');assert.equal(c.level,2);
+ assert.equal(c.applyDecal(),false);
+ const signedAt=c.signedAt;
+ c=restore(c);assert.equal(c.signedAt,signedAt);assert.equal(c.hasClay,true);assert.deepEqual(c.piece.pixels,third);
+ assert.equal(c.nextScene(),true);assert.equal(c.selectScene(0),true);
+ assert.deepEqual(c.piece.pixels,third);
+ pass(c);assert.equal(c.phase,'crafted');assert.equal(c.canChoosePractice,true);
+});
+test('旧存档可选本站三单，重做中的订单及落签日期按存档恢复',()=>{
+ const initial=new SculptureChallenge({tutorial:false});passThree(initial);initial.buyDecal();initial.applyDecal();
+ const old=initial.serialize();delete old.collection[0].signedAt;
+ let c=SculptureChallenge.restore(old);
+ assert.equal(c.signedAt,null);assert.equal(c.canChoosePractice,true);
+ for(let level=1;level<=3;level++){
+  const design=c.pieces.find(p=>p.level===level);
+  assert.ok(design);
+  assert.equal(c.beginRepaint(c.scene,level),true);
+  const id=c.preset.id;c.collectClay();shape(c);
+  c=restore(c);assert.equal(c.preset.id,id);assert.equal(c.hasClay,true);
+  assert.equal(c.repaint.level,level);
+  const result=pass(c);assert.equal(result.design,id);assert.equal(result.firstPassBonus,0);
+  assert.equal(c.scenePassed,3);assert.equal(c.delivered,3);assert.equal(c.phase,'crafted');
+ }
+ assert.equal(c.beginPractice(4),true);
+ assert.equal(restore(c).repaint,null);
 });
 test('a dearer sign tier costs more and carries a bigger offline multiplier',()=>{
  const c=new SculptureChallenge({tutorial:false});passThree(c);c.money=1000;

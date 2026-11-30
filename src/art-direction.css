@@ -970,3 +970,6 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 [data-panel="editor"] .editor-tools .paint-tool{padding:4px 6px;justify-content:center;text-align:center}
 
 #paint-coverage{display:block;grid-column:1 / -1;font-size:12px;line-height:1.3}
+
+#cabinet-preview{touch-action:none;cursor:grab}
+#cabinet-preview:active{cursor:grabbing}
