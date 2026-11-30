@@ -806,10 +806,10 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 
 /* ========== 17. 制作面板右栏：参考图 / 工具说明 / 工具与开关分层 ========== */
 /* 工具复选框原先被 prepend 进可滚动的「工具说明」卡里，和介绍文字混在一起；现在固定在同一栏底部。 */
-[data-panel="editor"] .editor-reference{display:flex;flex-direction:column;gap:8px;max-height:min(66vh,560px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:12px}
+[data-panel="editor"] .editor-reference{display:flex;flex-direction:column;gap:8px;max-height:min(74vh,640px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:12px}
 [data-panel="editor"] .editor-reference .editor-views{flex:0 0 auto}
-[data-panel="editor"] .editor-more{flex:1 1 auto;min-height:100px;max-height:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0;padding-bottom:52px;
-  -webkit-mask-image:linear-gradient(180deg,black calc(100% - 52px),transparent);mask-image:linear-gradient(180deg,black calc(100% - 52px),transparent)}
+/* v1.2.11：工具条常驻显示——说明卡让出高度，工具优先完整露出 */
+[data-panel="editor"] .editor-more{flex:0 0 auto;min-height:0;max-height:96px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0;padding-bottom:0}
 [data-panel="editor"] .editor-tools{flex:none;display:flex;flex-direction:column;gap:4px;
  border-top:1px dashed color-mix(in srgb,var(--xz-station) 30%,var(--xz-line));padding-top:6px}
 [data-panel="editor"] .editor-tools .tool-row{position:static;background:none;border:0;padding:0;margin:0}
@@ -961,3 +961,10 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 [data-panel="editor"] .editor-tools .paint-tool.selected,[data-panel="editor"] .editor-tools .paint-tool[aria-pressed="true"]{border-color:var(--xz-jin);color:var(--xz-ink);box-shadow:0 0 0 2px color-mix(in srgb,var(--xz-jin) 22%,transparent)}
 [data-panel="editor"] .editor-tools .paint-tool-tier{margin-left:5px;padding:0 4px;border-radius:6px;background:color-mix(in srgb,var(--xz-ink) 8%,transparent);font-size:10px;color:var(--xz-ink-3)}
 [data-panel="editor"] .editor-tools .paint-tool:has(.paint-tool-tier){opacity:.6;border-style:dashed}
+
+/* 形状分挤进「工具大小」行右边，别占一整行 */
+[data-panel="editor"] .editor-tools .brush-row .shape-readout{margin:0 0 0 auto;display:flex;gap:6px;align-items:center}
+[data-panel="editor"] .editor-tools .brush-row .shape-readout span{font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+/* 九枚工具芯片要在一屏里放得下：3 列等宽，第三排才不会被面板裁掉 */
+[data-panel="editor"] .editor-tools .paint-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+[data-panel="editor"] .editor-tools .paint-tool{padding:4px 6px;justify-content:center;text-align:center}

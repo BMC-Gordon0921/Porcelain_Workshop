@@ -64,3 +64,22 @@ test('cabinet thumbnails keep the full model resolution', () => {
   c.piece.pixels = c.target.slice();
   assert.equal(c.piece.pixels.length, V12.showcase.thumb * V12.showcase.thumb);
 });
+
+test('legacy pieces are flagged and can be repainted in place',()=>{
+ const c=new SculptureChallenge({tutorial:false});c.selectScene(0);
+ pass(c);pass(c);pass(c);
+ assert.equal(c.sceneComplete,true);
+ const raw=JSON.parse(JSON.stringify(c.serialize()));
+ const legacyThumb=new Array(28*28).fill(1);legacyThumb[0]=6;
+ raw.pieces=[{...raw.pieces[0],level:1,score:33.3,thumb:legacyThumb}];
+ const back=SculptureChallenge.restore(raw);
+ const old=back.pieces.find(p=>p.scene===0&&p.level===1);
+ assert.equal(old.legacy,true,'老存档 28×28 缩略图要标成旧作');
+ assert.equal(old.thumb.length,V12.showcase.thumb*V12.showcase.thumb);
+ assert.equal(back.beginRepaint(0,1),true);
+ assert.equal(back.phase,'practice');
+ assert.equal(back.preset.level,1,'重绘要用那一单自己的纹样');
+ pass(back);
+ assert.equal(back.pieces.filter(p=>p.scene===0&&p.level===1).length,1,'同单只留最新一件');
+ assert.ok(!back.pieces.find(p=>p.scene===0&&p.level===1).legacy,'重画过的作品不再是旧作');
+});

@@ -346,7 +346,10 @@ function restorePieces(value,legacy=false){
   const key=`${p.scene}:${p.level}`,glaze=glazeIndexForSite(p.scene);
   const thumb=legacy&&glaze!==2?restored.map(v=>v===2?glaze:v):restored;kept.delete(key);
   const part=v=>Number.isFinite(v)&&v>=0&&v<=100?v:null;
-  kept.set(key,{scene:p.scene,level:p.level,score:p.score,shape:part(p.shape),paint:part(p.paint),thumb,at:Number.isFinite(p.at)&&p.at>=0?p.at:0,variant:restoredVariant(p.variant)});
+  // 老档只存了 28×28 小图：标成旧作，柜子里给「重绘」入口（笔触已经找不回来了）。
+  const piece={scene:p.scene,level:p.level,score:p.score,shape:part(p.shape),paint:part(p.paint),thumb,at:Number.isFinite(p.at)&&p.at>=0?p.at:0,variant:restoredVariant(p.variant)};
+  if(Array.isArray(p.thumb)&&p.thumb.length===LEGACY_THUMB_SIZE*LEGACY_THUMB_SIZE)piece.legacy=true;
+  kept.set(key,piece);
  }
  return [...kept.values()].slice(-V12.showcase.pieceLimit);
 }
@@ -410,7 +413,7 @@ export function shapeHit(tool,from,to,options={}){
  return null;
 }
 export class SculptureChallenge {
- constructor({tutorial=true}={}){this.tutorial=tutorial?freshTutorial():completedTutorial();this.scene=0;this.phase='levels';this.level=0;this.attempt=1;this.money=0;this.delivered=0;this.submissions=0;this.results=[];this.collection=[];this.workshopLevels=freshWorkshopLevels();this.shelf=[0,0,0,0];this.clock={lastAt:Date.now()};this.gallery=[0,0,0,0];this.pieces=[];this.claimed=[];this.lastRewards=[];this.kiln=null;this.cabinet=Array.from({length:4},()=>({level:V12.cabinet.baseLevel,slots:Array(SLOT_COUNT).fill(null)}));this.cabinetSkins=[false,false,false,false];this.redeemed=[];this.tickets={upgrade:0,sign:0};this.revision=0;this.newPiece();}
+ constructor({tutorial=true}={}){this.tutorial=tutorial?freshTutorial():completedTutorial();this.scene=0;this.phase='levels';this.level=0;this.attempt=1;this.money=0;this.delivered=0;this.submissions=0;this.results=[];this.collection=[];this.workshopLevels=freshWorkshopLevels();this.shelf=[0,0,0,0];this.clock={lastAt:Date.now()};this.gallery=[0,0,0,0];this.pieces=[];this.repaint=null;this.claimed=[];this.lastRewards=[];this.kiln=null;this.cabinet=Array.from({length:4},()=>({level:V12.cabinet.baseLevel,slots:Array(SLOT_COUNT).fill(null)}));this.cabinetSkins=[false,false,false,false];this.redeemed=[];this.tickets={upgrade:0,sign:0};this.revision=0;this.newPiece();}
  get tutorialStep(){return tutorialInfo(this.tutorial);}
  advanceTutorial(action){this.tutorial=nextTutorialStep(this.tutorial,action);}
  // 重看教学：手上还没有作品就回到第 1 步；已经有瓷泥/造型/工序进度，就从对应的下一步开始。
@@ -570,7 +573,7 @@ export class SculptureChallenge {
   return {kind:'done',label:'完成 · 返回工坊',enabled:true,reason:''};
  }
  get canPurchase(){return this.phase==='ready'&&this.sceneComplete&&this.money>=V12.signTiers[0].price;}
- get preset(){return this.phase==='practice'?PRESETS[this.level]:patternFor(this.scene,this.level+1)||PRESETS[this.level];}
+ get preset(){if(this.repaint)return patternFor(this.scene,this.repaint.level)||PRESETS[this.level];return this.phase==='practice'?PRESETS[this.level]:patternFor(this.scene,this.level+1)||PRESETS[this.level];}
  // —— 工序（handoff §8/§9）：这一单按工艺决定走哪几道工序，完成判定只从 stepDone 进 ——
  get craft(){return craftOf(this.preset.id);}
  get steps(){return CRAFTS[this.craft].steps;}
@@ -831,7 +834,7 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
   this.money+=result.earned;
   this.submissions++;
   if(result.passed)this.shelf[this.scene]=Math.min(9,(this.shelf[this.scene]||0)+1);
-  if(practice){this.phase=this.isCollected()?'crafted':'ready';this.level=ORDERS_PER_SCENE-1;this.attempt=1;this.newPiece();}
+  if(practice){if(this.repaint){if(result.passed)this.recordPiece({...result,practice:false,level:this.repaint.level});this.repaint=null;}this.phase=this.isCollected()?'crafted':'ready';this.level=ORDERS_PER_SCENE-1;this.attempt=1;this.newPiece();}
   else if(result.passed){
    this.delivered++;
    this.recordPiece(result);
@@ -873,6 +876,12 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
   this.markSeen(now);
   if(settlement){this.money+=settlement.coins;this.revision++;}
   return settlement;
+ }
+ // 重绘老作品：旧档只存了 28×28 小图，笔触找不回来，所以按原单重画一遍，通过后替换柜子里那件。
+ beginRepaint(scene,level){
+  if(scene!==this.scene||!['ready','crafted','complete'].includes(this.phase)||!this.sceneComplete)return false;
+  if(!Number.isInteger(level)||!patternFor(this.scene,level))return false;
+  this.repaint={scene,level};this.phase='practice';this.level=level-1;this.attempt=1;this.newPiece();return true;
  }
  beginPractice(level=0){
   if(!['ready','crafted','complete'].includes(this.phase)||!this.sceneComplete||!Number.isInteger(level)||level<0||level>=PRESETS.length)return false;

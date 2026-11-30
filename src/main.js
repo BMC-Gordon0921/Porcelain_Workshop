@@ -372,7 +372,7 @@ syncPanelOpen();
   const shapeReadout=document.createElement('div');
   shapeReadout.className='shape-readout';
   shapeReadout.innerHTML='<span>形状</span><b>—</b>';
-  (document.querySelector('.editor-tools')||document.querySelector('.editor-more')||document.querySelector('.editor-panel'))?.append(shapeReadout);
+  (document.querySelector('.brush-row')||document.querySelector('.editor-tools')||document.querySelector('.editor-more')||document.querySelector('.editor-panel'))?.append(shapeReadout);
   let shapeAt=0;
   function tickShape(){
     const now=performance.now();
@@ -575,7 +575,7 @@ function openCabinet(){
  const grid=Array.from({length:V12.cabinet.tiers*perTier},(_,i)=>{
   if(i>=open)return `<div class="cabinet-slot locked" aria-hidden="true"><small>第 ${Math.floor(i/perTier)+1} 层</small></div>`;
   const piece=slots[i];
-  return piece?`<button type="button" class="cabinet-slot filled" data-cabinet-clear="${i}" aria-label="把第 ${i+1} 格的作品取下"><img src="${pieceImage(piece,224)}" alt="${state.sceneInfo.name}作品"/><small>${piece.score.toFixed(1)}</small></button>`
+  return piece?`<div class="cabinet-slot filled${piece.legacy?' legacy':''}"><button type="button" class="slot-clear" data-cabinet-clear="${i}" aria-label="把第 ${i+1} 格的作品取下"><img src="${pieceImage(piece,224)}" alt="${state.sceneInfo.name}作品"/><small>${piece.score.toFixed(1)}</small></button>${piece.legacy?`<button type="button" class="slot-repaint" data-cabinet-repaint="${piece.scene}:${piece.level}" title="旧版本只存了缩略图，重画一单同款就能替换它">旧作 · 重绘</button>`:''}</div>`
    :`<div class="cabinet-slot empty"><small>空格</small></div>`;
  }).join('');
  const skinOn=state.cabinetSkin(scene);
@@ -591,12 +591,13 @@ function openCabinet(){
  $('cabinet-skin').onclick=()=>{if(state.toggleCabinetSkin()!==false){save();updateUI();openCabinet();}};
  document.querySelectorAll('[data-cabinet-place]').forEach(b=>b.onclick=()=>{if(state.placeInCabinet(empty,b.dataset.cabinetPlace)){save();updateUI();openCabinet();}});
  document.querySelectorAll('[data-cabinet-clear]').forEach(b=>b.onclick=()=>{if(state.clearCabinetSlot(Number(b.dataset.cabinetClear))){save();updateUI();openCabinet();}});
+ document.querySelectorAll('[data-cabinet-repaint]').forEach(b=>b.onclick=e=>{e.stopPropagation();const [s,l]=b.dataset.cabinetRepaint.split(':').map(Number);if(state.beginRepaint(s,l)){save();updateUI();closeTask();toast('按原样重画这一单，通过后会替换柜子里的旧作。','ok');}else toast(state.sceneComplete?'这件现在不能重绘，先回工坊看看。':'本站三单都做完之后才能重绘旧作。','deny');});
 }
 function ratingLabel(rarity){return rarity==='master'?'绝品':rarity==='fine'?'精品':'普通';}
 // 28×28 缩略图还原成 112×112，直接复用现有画法。
 function thumbPixels(thumb){const out=new Array(SIZE*SIZE).fill(0),step=SIZE/THUMB_SIZE;for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)out[y*SIZE+x]=thumb[Math.floor(y/step)*THUMB_SIZE+Math.floor(x/step)]||0;return out;}
 // 展示柜与图鉴的缩略图走窑变展示层：像素不变，只在渲染时换色。
-function pieceImage(piece,size=128){return thumbnail(artPixels(thumbPixels(piece.thumb)),size,{background:false,variant:piece.variant,smooth:true});}
+function pieceImage(piece,size=128){return thumbnail(artPixels(thumbPixels(piece.thumb)),size,{background:false,variant:piece.variant,smooth:!piece.legacy});}
 
 
 // 图鉴（v1.2.1）：四站抽屉 + 卡片墙。卡片只放真品图、名字、区域；点开看真品大图与自己的这一件，
