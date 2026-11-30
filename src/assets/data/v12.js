@@ -21,7 +21,7 @@ export const V12 = {
     minIntervalMs: 600000,
   },
   // 展示柜每站格位与存档缩略图边长（112 → 28 降采样）
-  showcase: {perScene: 3, thumb: 28, pieceLimit: 12},
+  showcase: {perScene: 3, thumb: 112, pieceLimit: 12},
   // v1.2.1 展示柜：每区独立，Lv1 免费 1 层 3 格，最多 3 层 9 格；
   // 上限由该区题签档位决定（签条 1 / 配盖 2 / 锦盒 3），升级另付硬币。
   cabinet: {tiers: 3, slotsPerTier: 3, baseLevel: 1, upgradeCost: [0, 120, 260]},

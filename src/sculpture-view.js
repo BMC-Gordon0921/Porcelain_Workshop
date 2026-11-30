@@ -1,5 +1,5 @@
 import {canvasPoint,containedCanvasPoint} from './platform/canvas-metrics.js';
-import {SIZE,PALETTE,clayEdge} from './sculpture.js';
+import {SIZE,PALETTE,KILN_HEX,clayEdge} from './sculpture.js';
 import {V12} from './assets/data/v12.js';
 // 画布上的颜色一律从 art-direction.css 的令牌读取，避免在 JS 里再抄一份调色板。
 let toneCache=null;
@@ -40,7 +40,54 @@ function sheenLayer(glaze){
  ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0);ctx.globalCompositeOperation='source-over';
  return c;
 }
-export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,line=null,background=true,view=null,colors=null,glaze=null,glazeLevel=0}={}){
+// 窑变（v1.2.9）：颜色一律不动，只在器身上叠一层窑变釉的釉膜、流光与开片。
+// 旧做法是把釉料像素按 seed 随机重染成窑变色，玩家的彩绘被打成麻点，缩略图完全认不出。
+// 开片与流光都按 seed 确定性生成；按像素数组缓存（同一件作品只在存档读入时换一次数组）。
+const variantCache=new WeakMap();
+function variantLayer(pixels,variant){
+ const key=`${variant.glaze}|${variant.seed}|${variant.strength}|${variant.zone}`;
+ const hit=variantCache.get(pixels);
+ if(hit&&hit.key===key)return hit.canvas;
+ const c=document.createElement('canvas');c.width=c.height=SIZE;const ctx=c.getContext('2d');
+ const tint=KILN_HEX[variant.glaze]||'#cfe3e0',strength=Math.max(.4,Math.min(1,Number(variant.strength)||.6)),seed=(Number(variant.seed)||1)>>>0;
+ const rand=i=>{let h=(i^seed)>>>0;h=Math.imul(h^(h>>>15),2246822519)>>>0;h=Math.imul(h^(h>>>13),3266489917)>>>0;return ((h^(h>>>16))>>>0)/4294967296;};
+ // 窑变只叠「釉」不叠「画」：釉膜是半透明的窑变色，下面玩家画的彩绘照样一眼能认。
+ // 三层从下往上：釉膜（整体偏色）→ 流釉（竖向淌痕）→ 流光与开片（高光与裂纹）。
+ ctx.globalAlpha=.3*strength;ctx.fillStyle=tint;ctx.fillRect(0,0,SIZE,SIZE);
+ ctx.globalAlpha=1;
+ // 流釉：从口沿往下淌的几道釉痕，长短疏密由 seed 决定，越靠近器身下部越淡。
+ ctx.lineCap='round';
+ for(let i=0;i<14;i++){
+  const x=SIZE*(.12+rand(i*5)*.76),top=SIZE*(.18+rand(i*5+1)*.3),len=SIZE*(.18+rand(i*5+2)*.4),wide=.9+rand(i*5+3)*1.7;
+  const g=ctx.createLinearGradient(0,top,0,top+len);
+  g.addColorStop(0,`rgba(255,255,255,${.2*strength})`);
+  g.addColorStop(.35,`rgba(255,255,255,${.1*strength})`);
+  g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.strokeStyle=g;ctx.lineWidth=wide*2.4;ctx.beginPath();
+  ctx.moveTo(x,top);ctx.quadraticCurveTo(x+wide*6,top+len*.6,x+(rand(i+31)-.5)*5,top+len);ctx.stroke();
+  ctx.strokeStyle=`rgba(0,0,0,${.05*strength})`;ctx.lineWidth=wide;
+  ctx.beginPath();ctx.moveTo(x+wide,top);ctx.quadraticCurveTo(x+wide*7,top+len*.62,x+wide+(rand(i+41)-.5)*5,top+len*.96);ctx.stroke();
+ }
+ // 流光：两道斜向柔光，窑变越强越亮
+ const glow=(cx,cy,r,a)=>{const g=ctx.createRadialGradient(cx,cy,1,cx,cy,r);g.addColorStop(0,`rgba(255,255,255,${a*strength})`);g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,SIZE,SIZE);};
+ glow(SIZE*.32,SIZE*.24,SIZE*.42,.62);glow(SIZE*.68,SIZE*.74,SIZE*.3,.38);
+ // 开片：细如发丝的裂纹网，走向由 seed 决定（先压一层暗线再叠亮线，浅色釉上也看得见）
+ for(const [style,width,alpha,span] of [['rgba(58,40,26,1)',.7,.16,26],['rgba(255,255,255,1)',.8,.62,22]]){
+  ctx.strokeStyle=style;ctx.globalAlpha=alpha*strength;ctx.lineWidth=width;
+  for(let i=0;i<span;i++){
+   const x0=rand(i*3)*SIZE,y0=rand(i*3+1)*SIZE,len=5+rand(i*3+2)*15;
+   ctx.beginPath();ctx.moveTo(x0,y0);ctx.quadraticCurveTo(x0+len*.6,y0-len*.35,x0+len,y0+(rand(i+71)-.5)*6);ctx.stroke();
+  }
+ }
+ ctx.globalAlpha=1;
+ // 只留在器身上：器形以外一丝都不沾
+ const mask=document.createElement('canvas');mask.width=mask.height=SIZE;const mctx=mask.getContext('2d'),img=mctx.createImageData(SIZE,SIZE);
+ for(let i=0;i<pixels.length;i++){if(!pixels[i])continue;const o=i*4;img.data[o]=255;img.data[o+1]=255;img.data[o+2]=255;img.data[o+3]=255;}
+ mctx.putImageData(img,0,0);
+ ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0);ctx.globalCompositeOperation='source-over';
+ variantCache.set(pixels,{key,canvas:c});return c;
+}
+export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,line=null,background=true,view=null,colors=null,glaze=null,glazeLevel=0,variant=null}={}){
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
  const t=tones();
  // 放大镜式视野：先把绘制坐标缩放/平移到视口，后面所有绘制仍按「整张画布 = 112 模型px」写。
@@ -51,6 +98,8 @@ export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,
  if(grid){ctx.strokeStyle='#aa977315';ctx.lineWidth=1;for(let i=0;i<=16;i++){const p=i*w/16;ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,h);ctx.moveTo(0,p);ctx.lineTo(w,p);ctx.stroke();}}
  ctx.imageSmoothingEnabled=false;
  const depth=layer(pixels,t.ink,1);ctx.save();ctx.globalAlpha=.3;ctx.shadowColor=t.ink;ctx.shadowBlur=w*.03;ctx.shadowOffsetY=w*.018;ctx.drawImage(depth,w*.009,w*.013,w,h);ctx.restore();ctx.drawImage(layer(pixels,null,0,colors),0,0,w,h);
+ // 窑变只加釉面：釉膜 + 流光 + 开片，像素本身一个不动（v1.2.9）。
+ if(variant&&!variant.failed){ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(variantLayer(pixels,variant),0,0,w,h);ctx.restore();}
  // 三档起才有釉面柔光：一档是哑光生釉，二档匀了，三档才有这层反光。
  if(glaze&&glazeLevel>=3){ctx.save();ctx.globalAlpha=.5;ctx.imageSmoothingEnabled=true;ctx.drawImage(sheenLayer(glaze),0,0,w,h);ctx.restore();}
  if(target){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(outsideScrim(target),0,0,w,h);ctx.restore();}
@@ -83,7 +132,7 @@ export function loupeSample(x,y,w,h){
  return {size,left:x-size/2,top:y-size/2};
 }
 export function attachEditor(canvas,challenge,{mode='cut',defaultColor=2,loupe=null,zoomChip=null,onChange=()=>{},onFinish=()=>{},onHint=()=>{},canInteract=()=>true,defaults={}}={}){
- const tool=mode;let color=Number.isFinite(defaultColor)?defaultColor:2,radius=mode==='push'?V12.handRadius.default:mode==='paint'||mode==='glaze'?5:4,dragging=false,last=null,origin=null,strokeBase=null,cursor=null,grab=null,pointerId=null,touchStroke=false,panning=null,rafId=0,target=null,eased=null;
+ const tool=mode;let shape=null;let color=Number.isFinite(defaultColor)?defaultColor:2,radius=mode==='push'?V12.handRadius.default:mode==='paint'||mode==='glaze'?5:4,dragging=false,last=null,origin=null,strokeBase=null,cursor=null,grab=null,pointerId=null,touchStroke=false,panning=null,rafId=0,target=null,eased=null;
  // 参考线默认开：没有参考轮廓时上色只能凭记忆，E028 的上色分就是这样掉下去的。
  const options={guides:true,symmetric:true,protect:false,line:false,mirror:false,...defaults};
  // 视野：z 是放大倍率，(x,y) 是视口左上角在模型坐标（0–112）里的位置。滚轮放大、右键平移。
@@ -102,19 +151,19 @@ export function attachEditor(canvas,challenge,{mode='cut',defaultColor=2,loupe=n
   loupe.dataset.visible='';
  }
  function resetView(){view.z=1;view.x=0;view.y=0;syncChip();render();}
- function render(){drawSculpture(canvas,challenge.piece.pixels,{cursor,grid:true,target:options.guides?challenge.target:null,line:dragging&&options.line?{from:origin,to:last}:null,view,glaze:challenge.piece.glaze,glazeLevel:challenge.stationLevel('glaze')});canvas.dataset.edits=String(challenge.edits);canvas.dataset.guides=String(options.guides);canvas.dataset.zoom=view.z.toFixed(2);canvas.dataset.view=view.x.toFixed(1)+','+view.y.toFixed(1);canvas.dataset.glazeLevel=String(challenge.stationLevel('glaze'));renderLoupe();}
+ function render(){drawSculpture(canvas,challenge.piece.pixels,{cursor,grid:true,target:options.guides?challenge.target:null,line:dragging&&(options.line||shape)?{from:origin,to:last}:null,view,glaze:challenge.piece.glaze,glazeLevel:challenge.stationLevel('glaze'),variant:challenge.kilnResult?.variant});canvas.dataset.edits=String(challenge.edits);canvas.dataset.guides=String(options.guides);canvas.dataset.zoom=view.z.toFixed(2);canvas.dataset.view=view.x.toFixed(1)+','+view.y.toFixed(1);canvas.dataset.glazeLevel=String(challenge.stationLevel('glaze'));renderLoupe();}
  // 指针事件比显示器刷新快得多，全部合并到一帧里重绘，慢速拖动不再一顿一顿。
  const queue=()=>{if(!rafId)rafId=requestAnimationFrame(()=>{rafId=0;render();});};
  // 推压时手下的泥按缓动追指针：微调不再一格一格跳，松手前对齐到真实位置。
  function step(){rafId=0;if(!dragging||tool!=='push'||!target)return;const k=.4,nx=eased.x+(target.x-eased.x)*k,ny=eased.y+(target.y-eased.y)*k,settled=Math.hypot(target.x-nx,target.y-ny)<.08;eased=settled?{x:target.x,y:target.y}:{x:nx,y:ny};apply(eased);hover(eased);render();if(dragging&&!settled)rafId=requestAnimationFrame(step);}
  function apply(p){const from=tool==='push'||options.line?origin:last;if(challenge.stroke(from.x,from.y,p.x,p.y,radius,tool,color,(tool==='push'||options.line)?strokeBase:null,grab,options))onChange();last=p;}
  function hover(p){const edge=tool==='push'?(dragging?grab:clayEdge(challenge.piece.pixels,p.x,p.y,radius,5)):null;cursor={...p,radius,tool,edge,color:tool==='paint'||tool==='glaze'?PALETTE[color]:null};if(tool==='push')onHint(edge?(edge.horizontal?'左右拖动，推拉这一侧的轮廓':'上下拖动，推拉这一段的轮廓'):'按住拖动，推开或收拢瓷泥');}
- canvas.addEventListener('pointerdown',e=>{if(!canInteract())return;if(e.button===2&&view.z>1){e.preventDefault();panning={id:e.pointerId,x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};canvas.setPointerCapture(e.pointerId);return;}if(e.button!==0||!e.isPrimary||pointerId!==null)return;e.preventDefault();last=pos(e);if(!last.inside)return;grab=tool==='push'?clayEdge(challenge.piece.pixels,last.x,last.y,radius,10):null;pointerId=e.pointerId;touchStroke=e.pointerType==='touch';canvas.setPointerCapture(pointerId);dragging=true;origin={...last};eased={...last};target=null;strokeBase=challenge.piece.pixels.slice();challenge.beginStroke();if(tool!=='push')apply(last);hover(last);render();});
- canvas.addEventListener('pointermove',e=>{if(panning&&e.pointerId===panning.id){const a=canvasPoint(canvas,panning.x,panning.y),b=canvasPoint(canvas,e.clientX,e.clientY),k=SIZE/(b.w||1)/view.z;view.x=panning.vx-(b.x-a.x)*k;view.y=panning.vy-(b.y-a.y)*k;clampView();queue();return;}if(!canInteract()||(pointerId!==null&&e.pointerId!==pointerId))return;const p=pos(e);if(dragging){if(tool==='push'){target=p;if(eased===null)eased={...p};if(!rafId)rafId=requestAnimationFrame(step);return;}apply(p);}if(p.inside||dragging)hover(p);else cursor=null;queue();});
- const finish=event=>{if(panning&&(!event||event.pointerId===panning.id)){if(canvas.hasPointerCapture(panning.id))canvas.releasePointerCapture(panning.id);panning=null;if(pointerId===null)return;}if(pointerId===null||(event&&event.pointerId!==pointerId))return;const id=pointerId,hadStroke=dragging;cancelAnimationFrame(rafId);rafId=0;if(hadStroke&&tool==='push'&&target)apply(target);pointerId=null;dragging=false;last=null;target=null;eased=null;touchStroke=false;if(hadStroke)challenge.finishStroke();if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);if(hadStroke)onFinish();render();};
+ canvas.addEventListener('pointerdown',e=>{if(!canInteract())return;if(e.button===2&&view.z>1){e.preventDefault();panning={id:e.pointerId,x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};canvas.setPointerCapture(e.pointerId);return;}if(e.button!==0||!e.isPrimary||pointerId!==null)return;e.preventDefault();last=pos(e);if(!last.inside)return;grab=tool==='push'?clayEdge(challenge.piece.pixels,last.x,last.y,radius,10):null;pointerId=e.pointerId;touchStroke=e.pointerType==='touch';canvas.setPointerCapture(pointerId);dragging=true;origin={...last};eased={...last};target=null;strokeBase=challenge.piece.pixels.slice();if(shape){hover(last);render();return;}challenge.beginStroke();if(tool!=='push')apply(last);hover(last);render();});
+ canvas.addEventListener('pointermove',e=>{if(panning&&e.pointerId===panning.id){const a=canvasPoint(canvas,panning.x,panning.y),b=canvasPoint(canvas,e.clientX,e.clientY),k=SIZE/(b.w||1)/view.z;view.x=panning.vx-(b.x-a.x)*k;view.y=panning.vy-(b.y-a.y)*k;clampView();queue();return;}if(!canInteract()||(pointerId!==null&&e.pointerId!==pointerId))return;const p=pos(e);if(dragging){if(tool==='push'){target=p;if(eased===null)eased={...p};if(!rafId)rafId=requestAnimationFrame(step);return;}if(shape){last=p;hover(p);queue();return;}apply(p);}if(p.inside||dragging)hover(p);else cursor=null;queue();});
+ const finish=event=>{if(panning&&(!event||event.pointerId===panning.id)){if(canvas.hasPointerCapture(panning.id))canvas.releasePointerCapture(panning.id);panning=null;if(pointerId===null)return;}if(pointerId===null||(event&&event.pointerId!==pointerId))return;const id=pointerId,hadStroke=dragging,endPoint=last;cancelAnimationFrame(rafId);rafId=0;if(hadStroke&&tool==='push'&&target)apply(target);pointerId=null;dragging=false;last=null;target=null;eased=null;touchStroke=false;if(hadStroke){if(shape){if(challenge.paintShape(shape,origin,endPoint??origin,{color,radius,mirror:options.mirror,repeat:options.repeat}))onChange();}else challenge.finishStroke();}if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);if(hadStroke)onFinish();render();};
  canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);canvas.addEventListener('pointerleave',()=>{if(!dragging&&!panning){cursor=null;render();}});
  canvas.addEventListener('wheel',e=>{if(!canInteract())return;e.preventDefault();const {x,y}=sample(e),mx=view.x+x/view.z,my=view.y+y/view.z;view.z=Math.max(1,Math.min(ZOOM_MAX,view.z*Math.exp(-e.deltaY*.0018)));view.x=mx-x/view.z;view.y=my-y/view.z;clampView();syncChip();queue();},{passive:false});
  canvas.addEventListener('contextmenu',e=>{if(view.z>1)e.preventDefault();});
  if(zoomChip){zoomChip.onclick=resetView;syncChip();}
- render();return {render,resetView,view,setOption(name,value){finish();if(Object.hasOwn(options,name))options[name]=!!value;render();},setColor(value){finish();color=Number(value);},setRadius(value){finish();radius=Number(value);if(cursor)hover(cursor);render();},undo(){finish();challenge.undo();render();onFinish();},redo(){finish();challenge.redo();render();onFinish();},finish};
+ render();return {render,resetView,view,setRepeat(count){finish();options.repeat=Math.max(0,Math.round(Number(count)||0));render();},setShape(value){finish();shape=value||null;cursor=null;render();},setOption(name,value){finish();if(Object.hasOwn(options,name))options[name]=!!value;render();},setColor(value){finish();color=Number(value);},setRadius(value){finish();radius=Number(value);if(cursor)hover(cursor);render();},undo(){finish();challenge.undo();render();onFinish();},redo(){finish();challenge.redo();render();onFinish();},finish};
 }

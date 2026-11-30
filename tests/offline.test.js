@@ -60,7 +60,7 @@ test('a passed order files one piece per level, latest wins, twelve at most', ()
   c.recordPiece(result(1, 88));
   assert.equal(c.pieces.length, 1, '同一关留最新');
   assert.equal(c.pieces[0].score, 88);
-  assert.equal(c.pieces[0].thumb.length, 784, '缩略图 28×28');
+  assert.equal(c.pieces[0].thumb.length, V12.showcase.thumb * V12.showcase.thumb, '缩略图存成品尺寸');
   assert.ok(c.pieces[0].thumb.every(v => v === 2), '钴蓝缩略图');
   for (let level = 1; level <= 5; level++) c.recordPiece({...result(level, 80), scene: level % 4});
   assert.ok(c.pieces.length <= V12.showcase.pieceLimit);

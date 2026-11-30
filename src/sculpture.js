@@ -8,6 +8,7 @@ import {PATTERN_BY_ID,patternFor,patternsOfScene} from './assets/data/patterns.j
 import {efficiencyLimitMs} from './assets/data/difficulty.js';
 import {MATERIALS,glazeIndexForSite,materialStep,isGlaze} from './assets/data/materials.js';
 import {craftOf,CRAFTS,paintMaterialFor} from './assets/data/orders.js';
+import {paintToolTier,STAMP_MOTIFS} from './assets/data/paint-tools.js';
 import {offlineSettlement} from './gallery.js';
 import {pendingRewards} from './rewards.js';
 export const THUMB_SIZE = V12.showcase.thumb;
@@ -31,30 +32,18 @@ export const KILN_GRADES = {
 // 调色板由材料登记表派生：换个地方作坊，本站釉色的材料号不会变，旧作品也不会跟着改色。
 export const PALETTE = MATERIALS.map(m=>m?m.hex:null);
 export const COLOR_NAMES = MATERIALS.map(m=>m?m.name.zh:'');
-// 展示层窑变槽：只活在 displayPixels 返回的色板里，不写进 pixels，也不进存档。
-export const VARIANT_SLOT = PALETTE.length;
-// 窑变釉色卡（v1.2 §5.1）：只用于展示层重绘。
+// 窑变（v1.2.9）：像素一律不动，釉膜/流光/开片由 drawSculpture 的 variant 参数现画。
+// 这里只留调色用的窑变色卡（展示层专用）。
 export const KILN_HEX = {瓷白:'#f2efe5',影青:'#cfe3e0',钴蓝:'#315fa9',霁蓝:'#2b4a8c',祭红:'#8f2b26',郎窑红:'#a8322b',茶叶末:'#7a7440',窑变紫:'#6b4a86'};
-const zoneHit=(zone,y)=>zone==='rim'?y<SIZE*0.38:zone==='body'?y>=SIZE*0.42:true;
+// 窑变掷骰用：把窑号与种子混成 0–1 的确定性随机数（同一件作品重开游戏结果不变）。
 const hash32=(i,seed)=>{let h=(i^seed)>>>0;h=Math.imul(h^(h>>>15),2246822519)>>>0;h=Math.imul(h^(h>>>13),3266489917)>>>0;return ((h^(h>>>16))>>>0)/4294967296;};
-// 展示层另存：pixels 一个字节不动，按 variant 另生成一份渲染用像素与调色板（不落存档）。
-// 窑变只改「釉料那几号材料」在这一次渲染里指向的颜色，落在 VARIANT_SLOT，永不与材料号撞车。
-export function displayPixels(pixels, variant){
- const glaze=variant&&KILN_HEX[variant.glaze]?variant.glaze:null;
- if(!glaze)return {pixels,colors:null};
- const strength=Math.max(0,Math.min(1,Number(variant.strength)||0)),seed=(Number(variant.seed)||1)>>>0,zone=variant.zone||'body',out=pixels.slice();
- for(let i=0;i<out.length;i++){
-  if(!isGlaze(out[i]))continue;
-  if(!zoneHit(zone,(i/SIZE)|0))continue;
-  if(strength<1&&hash32(i,seed)>strength)continue;
-  out[i]=VARIANT_SLOT;
- }
- const colors=[...PALETTE];colors[VARIANT_SLOT]=KILN_HEX[glaze];
- return {pixels:out,colors};
-}
 // 展示柜/图鉴里的缩略图只认「玩家自己画的彩色」：站釉色像素（老存档里单色釉单用站釉当颜料）
 // 一律还原成瓷白，和成品预览保持一致。
 export function artPixels(pixels){return pixels.map(v=>isGlaze(v)?1:v);}
+// 缩略图存档格式：112×112 全量数组每件几十 KB，RLE 成 "值x长度,…" 后通常 1–2 KB。
+// 老档（28×28 数字数组）在 restoreThumb 里最近邻放大，作品一件不丢。
+export function packArt(values){let out="",run=0,prev=-1;for(const v of values){if(v===prev){run++;continue;}if(run)out+=`${prev}x${run},`;prev=v;run=1;}return run?out+`${prev}x${run}`:"";}
+export function unpackArt(text,len){const out=new Array(len).fill(0);let at=0;for(const part of String(text).split(",")){if(!part)continue;const [v,n]=part.split("x").map(Number);if(!Number.isInteger(v)||v<0||!Number.isSafeInteger(n)||n<=0||at+n>len)return null;for(let k=0;k<n;k++)out[at++]=v;}return at===len?out:null;}
 export const PRESETS = [
  {id:'band-pot',name:'一抹水纹罐',customer:'Mabel',species:'rabbit',task:'把瓷泥做成圆润的罐子，在中间画一条宽宽的主色横带，其余保持白色。',hint:'横带保持平整，上下留出白色。'},
  {id:'tall-pot',name:'双环弦纹瓶',customer:'Bramble',species:'bear',task:'做一个细高、短颈的白瓷瓶，在瓶身画两条宽主色横带。',hint:'两条横带中间留出清楚的白色间隔。'},
@@ -336,14 +325,26 @@ function thumbOf(pixels){
  }
  return out;
 }
+// 老档只有 28×28 的小图：最近邻放大到 112，和之后的作品同一个尺寸。
+const LEGACY_THUMB_SIZE = 28;
+function restoreThumb(raw){
+ const ok=v=>Number.isSafeInteger(v)&&v>=0&&v<MATERIALS.length;
+ if(typeof raw==="string"){const out=unpackArt(raw,THUMB_LEN);return out&&out.every(ok)?out:null;}
+ if(!Array.isArray(raw))return null;
+ if(raw.length===THUMB_LEN)return raw.every(ok)?raw.slice():null;
+ if(raw.length!==LEGACY_THUMB_SIZE*LEGACY_THUMB_SIZE||!raw.every(ok))return null;
+ const step=SIZE/LEGACY_THUMB_SIZE,out=new Array(THUMB_LEN).fill(0);
+ for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)out[y*SIZE+x]=raw[Math.floor(y/step)*LEGACY_THUMB_SIZE+Math.floor(x/step)];
+ return out;
+}
 function restorePieces(value,legacy=false){
  const kept=new Map();
  for(const p of Array.isArray(value)?value:[]){
   if(!p||!Number.isSafeInteger(p.scene)||p.scene<0||p.scene>3||!Number.isSafeInteger(p.level)||p.level<1||p.level>5)continue;
   if(!Number.isFinite(p.score)||p.score<0||p.score>100)continue;
-  if(!Array.isArray(p.thumb)||p.thumb.length!==THUMB_LEN||!p.thumb.every(v=>Number.isSafeInteger(v)&&v>=0&&v<MATERIALS.length))continue;
+  const restored=restoreThumb(p.thumb);if(!restored)continue;
   const key=`${p.scene}:${p.level}`,glaze=glazeIndexForSite(p.scene);
-  const thumb=legacy&&glaze!==2?p.thumb.map(v=>v===2?glaze:v):p.thumb.slice();kept.delete(key);
+  const thumb=legacy&&glaze!==2?restored.map(v=>v===2?glaze:v):restored;kept.delete(key);
   const part=v=>Number.isFinite(v)&&v>=0&&v<=100?v:null;
   kept.set(key,{scene:p.scene,level:p.level,score:p.score,shape:part(p.shape),paint:part(p.paint),thumb,at:Number.isFinite(p.at)&&p.at>=0?p.at:0,variant:restoredVariant(p.variant)});
  }
@@ -376,6 +377,38 @@ function restoreCabinet(value,gallery){
  });
 }
 function restoreCabinetSkins(value){return Array.from({length:4},(_,i)=>value?.[i]===true);}
+// 几何工具的命中函数：拖拽的起止点定出一个规整形状，返回 (x,y)=>boolean。
+// 与关卡纹样共用 ellipse/rect/poly，所以画出来的边和参考轮廓是同一种栅格化。
+export function shapeHit(tool,from,to,options={}){
+ const x0=Math.min(from.x,to.x),x1=Math.max(from.x,to.x),y0=Math.min(from.y,to.y),y1=Math.max(from.y,to.y);
+ const cx=(x0+x1)/2,cy=(y0+y1)/2,rx=(x1-x0)/2,ry=(y1-y0)/2;
+ if(tool==='line'){
+  const r=options.radius||2.5,dx=x1-x0,dy=y1-y0,len=dx*dx+dy*dy;
+  return (x,y)=>{
+   let t=len?((x-cx)*dx+(y-cy)*dy)/len:0;t=Math.max(-.5,Math.min(.5,t));
+   const px=cx+dx*t,py=cy+dy*t;
+   return (x-px)**2+(y-py)**2<=r*r;
+  };
+ }
+ if(tool==='rect')return (x,y)=>rect(x,y,Math.round(x0),Math.round(y0),Math.round(x1),Math.round(y1));
+ if(tool==='ellipse')return (x,y)=>rx<.5&&ry<.5?false:ellipse(x,y,cx,cy,Math.max(rx,.5),Math.max(ry,.5));
+ if(tool==='poly'||tool==='stamp'){
+  const sides=options.sides||6,pts=[];
+  if(tool==='stamp'){
+   const motif=STAMP_MOTIFS[options.motif]||STAMP_MOTIFS.petal,r=Math.max(rx,ry,1);
+   for(const [mx,my] of motif)pts.push([cx+mx*r,cy+my*r]);
+  }else{
+   const r=Math.max(rx,ry,1);
+   for(let i=0;i<sides;i++){const a=-Math.PI/2+Math.PI*2*i/sides;pts.push([cx+Math.cos(a)*r,cy+Math.sin(a)*r]);}
+  }
+  return (x,y)=>poly(x,y,pts);
+ }
+ if(tool==='ring'){
+  const r=Math.max(rx,ry),half=Math.max(.5,(options.thickness||3)/2);
+  return (x,y)=>Math.abs(Math.hypot(x-cx,y-cy)-r)<=half;
+ }
+ return null;
+}
 export class SculptureChallenge {
  constructor({tutorial=true}={}){this.tutorial=tutorial?freshTutorial():completedTutorial();this.scene=0;this.phase='levels';this.level=0;this.attempt=1;this.money=0;this.delivered=0;this.submissions=0;this.results=[];this.collection=[];this.workshopLevels=freshWorkshopLevels();this.shelf=[0,0,0,0];this.clock={lastAt:Date.now()};this.gallery=[0,0,0,0];this.pieces=[];this.claimed=[];this.lastRewards=[];this.kiln=null;this.cabinet=Array.from({length:4},()=>({level:V12.cabinet.baseLevel,slots:Array(SLOT_COUNT).fill(null)}));this.cabinetSkins=[false,false,false,false];this.redeemed=[];this.tickets={upgrade:0,sign:0};this.revision=0;this.newPiece();}
  get tutorialStep(){return tutorialInfo(this.tutorial);}
@@ -638,6 +671,39 @@ export class SculptureChallenge {
    else{this.shapeEdits++;this.piece.stage=this.painted?'painted':'shaped';this.invalidateFiring();}
   }return changed;
  }
+ // 几何工具（v1.2.9）：一次拖拽出一整笔规整形状，判定复用纹样那套原语，边和参考纹样同源。
+ // 返回一个 (x,y)=>boolean 的命中函数；形状退化成一条线时仍然可用（不会画出空笔）。
+ paintShape(tool, from, to, options = {}) {
+  if(!this.hasClay||this.fired||!this.hasShape)return false;
+  if(STATION_TOOLS[this.activeStation]!=='paint')return false;
+  const level=this.stationLevel('paint');
+  if(paintToolTier(tool)>level)return false;
+  const color=Number.isInteger(options.color)?options.color:this.paintMaterial;
+  if(!(color>1))return false;
+  const hit=shapeHit(tool,from,to,options);
+  if(!hit)return false;
+  const mirror=!!options.mirror&&level>=3;
+  const repeat=level>=3?Math.max(0,Math.min(12,Math.round(options.repeat)||0)):0;
+  if(!this.beginStroke())return false;
+  const p=this.piece.pixels,cx=(SIZE-1)/2,cy=(SIZE-1)/2,angles=[];
+  for(let k=1;k<repeat;k++)angles.push(Math.PI*2*k/repeat);
+  let changed=false;
+  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+   const i=y*SIZE+x;
+   if(!p[i])continue;
+   let on=hit(x,y);
+   if(!on&&mirror)on=hit(SIZE-1-x,y);
+   if(!on)for(const a of angles){
+    const dx=x-cx,dy=y-cy;
+    if(hit(Math.round(cx+dx*Math.cos(a)-dy*Math.sin(a)),Math.round(cy+dx*Math.sin(a)+dy*Math.cos(a)))){on=true;break;}
+   }
+   if(on&&p[i]!==color){p[i]=color;changed=true;}
+  }
+  if(!changed){this.finishStroke();return false;}
+  this.piece.revision=++this.revision;this.edits++;this.piece.stage=this.fired?'fired':'painted';
+  this.finishStroke();
+  return true;
+ }
  // 器形没了的地方，釉层一并抹掉（釉挂在器坯上，器坯不在就没有釉）。
  clipGlaze(){
   const p=this.piece.pixels,g=this.piece.glaze;let changed=false;
@@ -852,7 +918,7 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
   this.efficiency=data.efficiency?{elapsedMs:data.efficiency.elapsedMs||0,limitMs:efficiencyLimitMs(this.preset.id),eligible:!!data.efficiency.eligible}:{elapsedMs:0,limitMs:efficiencyLimitMs(this.preset.id),eligible:false};
   if(data.kiln&&this.hasClay&&!this.fired){this.kiln={...structuredClone(data.kiln),pace:data.kiln.pace==='normal'?'normal':'fast',pixels:this.piece.pixels.slice(),stoking:false};this._fireDrift=createFireDrift(this.kiln.seed);}
  }
- serialize(){const snapshot=this.sceneSnapshot(),progress=[...(this.sceneProgress||Array(4).fill(null))];progress[this.scene]=snapshot;return {version:11,...snapshot,journeyStarted:this.startedJourney,firstScene:this.firstScene??(this.startedJourney?this.scene:null),sceneProgress:progress,tutorial:{...this.tutorial},workshopLevels:this.workshopLevels,scene:this.scene,collection:this.collection,money:this.money,delivered:this.delivered,submissions:this.submissions,results:this.results,shelf:this.shelf,clock:{lastAt:this.clock?.lastAt||0},gallery:this.gallery,pieces:this.pieces,claimed:this.claimed,cabinet:this.cabinet.map(c=>({level:c.level,slots:[...c.slots]})),cabinetSkins:[...this.cabinetSkins],redeemed:[...this.redeemed],tickets:{...this.tickets}};}
+ serialize(){const snapshot=this.sceneSnapshot(),progress=[...(this.sceneProgress||Array(4).fill(null))];progress[this.scene]=snapshot;return {version:11,...snapshot,journeyStarted:this.startedJourney,firstScene:this.firstScene??(this.startedJourney?this.scene:null),sceneProgress:progress,tutorial:{...this.tutorial},workshopLevels:this.workshopLevels,scene:this.scene,collection:this.collection,money:this.money,delivered:this.delivered,submissions:this.submissions,results:this.results,shelf:this.shelf,clock:{lastAt:this.clock?.lastAt||0},gallery:this.gallery,pieces:this.pieces.map(p=>({...p,thumb:packArt(p.thumb)})),claimed:this.claimed,cabinet:this.cabinet.map(c=>({level:c.level,slots:[...c.slots]})),cabinetSkins:[...this.cabinetSkins],redeemed:[...this.redeemed],tickets:{...this.tickets}};}
  static restoreV9(data){
   const fresh=()=>new SculptureChallenge(),integer=v=>Number.isSafeInteger(v)&&v>=0;
   const validSnapshot=s=>s&&['levels','ready','practice','decal','crafted','complete'].includes(s.phase)&&integer(s.level)&&s.level<PRESETS.length&&Array.isArray(s.pixels)&&s.pixels.length===SIZE*SIZE&&s.pixels.every(p=>integer(p)&&p<PALETTE.length)&&(!s.kiln||(s.hasClay&&!s.fired&&s.kiln.duration===FIRE_DURATION&&Number.isFinite(s.kiln.remaining)&&s.kiln.remaining>0&&s.kiln.remaining<=FIRE_DURATION&&Number.isFinite(s.kiln.heat)&&s.kiln.heat>=0&&s.kiln.heat<=1&&integer(s.kiln.seed)&&['good','perfect'].every(k=>Number.isFinite(s.kiln.bands?.[k])&&s.kiln.bands[k]>0)&&['perfect','good','fair'].every(k=>Number.isFinite(s.kiln.seconds?.[k])&&s.kiln.seconds[k]>=0)));

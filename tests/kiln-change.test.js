@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge, compareSculpture, displayPixels, SIZE, KILN_HEX, VARIANT_SLOT} from '../src/sculpture.js';
+import {SculptureChallenge, compareSculpture, SIZE, KILN_HEX, packArt, unpackArt} from '../src/sculpture.js';
 import {MATERIALS} from '../src/assets/data/materials.js';
 import {CAMPAIGN_PRESETS} from '../src/sculpture.js';
 import {V12} from '../src/assets/data/v12.js';
@@ -83,18 +83,20 @@ test('a failed second firing keeps the first color and the piece (A8)', () => {
   assert.equal(empty, 'none');
 });
 
-test('display layer recolours only painted pixels, and only inside the zone', () => {
-  const pixels = new Array(SIZE * SIZE).fill(0);
-  pixels[10 * SIZE + 10] = 2; // 口沿附近的一笔主色
-  pixels[90 * SIZE + 10] = 2; // 下半身的一笔主色
-  pixels[90 * SIZE + 40] = 1; // 白色坯体
-  const view = displayPixels(pixels, {glaze: '祭红', seed: 3, strength: 1, zone: 'body'});
-  assert.equal(view.pixels[90 * SIZE + 10], VARIANT_SLOT, '下半身被窑变覆盖');
-  assert.equal(view.pixels[10 * SIZE + 10], 2, '口沿之外保持原色');
-  assert.equal(view.pixels[90 * SIZE + 40], 1, '白坯不染色');
-  assert.equal(view.colors[VARIANT_SLOT], KILN_HEX.祭红);
-  assert.ok(VARIANT_SLOT >= MATERIALS.length, '窑变槽不能与任何材料号撞车');
-  assert.deepEqual(displayPixels(pixels, null), {pixels, colors: null});
+// v1.2.9：窑变只加釉面（釉膜/流光/开片由 drawSculpture 现画），像素一个不动。
+// 旧实现把釉料像素随机重染成窑变色，玩家的彩绘被打成麻点、缩略图认不出，这里钉住「不许再改像素」。
+test('a kiln change never repaints the artwork, it only adds a glaze layer', () => {
+  const c = fired();
+  c.fire('normal', {second: true, glaze: 'sacrificial', zone: 'back'});
+  const before = c.piece.pixels.slice();
+  c.tick(12);
+  const variant = c.kilnResult.variant;
+  assert.ok(variant, '二次入窑会掷出窑变');
+  assert.deepEqual(c.piece.pixels, before, '窑变不改动作品像素');
+  assert.equal(typeof KILN_HEX[variant.glaze], 'string', '窑变色卡里有这一种釉');
+  // 缩略图存档只在读取时还原，像素原样保留：柜子里看到的还是玩家画的那一件。
+  const thumb = [...c.piece.pixels].map(v => v > 1 ? v : 0);
+  assert.deepEqual(unpackArt(packArt(thumb), SIZE * SIZE), thumb);
 });
 
 // v1.2.5 回归（v1.2.6 改走窑变路径）：第二次入窑时 kilnResult 还留着首烧的旧值，

@@ -808,7 +808,7 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 /* 工具复选框原先被 prepend 进可滚动的「工具说明」卡里，和介绍文字混在一起；现在固定在同一栏底部。 */
 [data-panel="editor"] .editor-reference{display:flex;flex-direction:column;gap:8px;max-height:min(66vh,560px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:12px}
 [data-panel="editor"] .editor-reference .editor-views{flex:0 0 auto}
-[data-panel="editor"] .editor-more{flex:1 1 auto;min-height:132px;max-height:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0;padding-bottom:52px;
+[data-panel="editor"] .editor-more{flex:1 1 auto;min-height:100px;max-height:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0;padding-bottom:52px;
   -webkit-mask-image:linear-gradient(180deg,black calc(100% - 52px),transparent);mask-image:linear-gradient(180deg,black calc(100% - 52px),transparent)}
 [data-panel="editor"] .editor-tools{flex:none;display:flex;flex-direction:column;gap:4px;
  border-top:1px dashed color-mix(in srgb,var(--xz-station) 30%,var(--xz-line));padding-top:6px}
@@ -954,3 +954,10 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 .ref-lightbox.is-closing{opacity:0;transition:opacity var(--xz-dur-fast) var(--xz-ease-out)}
 .ref-lightbox.is-closing figure{animation:xz-panel-out var(--xz-dur-fast) var(--xz-ease-out) both}
 @media (prefers-reduced-motion: reduce){.overlay,.opening-screen,#more-menu,.ref-lightbox{transition:none}.overlay.is-closing .task-panel,.overlay.is-closing .help-panel{animation:none}}
+/* 上色台几何工具（v1.2.9）：简单形状一级就送，复杂形状与印花挂 Lv 角标、虚线表示还没解锁 */
+[data-panel="editor"] .editor-tools .paint-tools{display:flex;flex-wrap:wrap;gap:5px;margin:0}
+[data-panel="editor"] .editor-tools .paint-tool{position:relative;border:1px solid var(--xz-line);background:var(--xz-paper-0);border-radius:999px;padding:4px 8px;font:inherit;font-size:var(--xz-fs-xs);color:var(--xz-ink-2);cursor:pointer;line-height:1.2}
+[data-panel="editor"] .editor-tools .paint-tool:hover{border-color:var(--xz-qing-2)}
+[data-panel="editor"] .editor-tools .paint-tool.selected,[data-panel="editor"] .editor-tools .paint-tool[aria-pressed="true"]{border-color:var(--xz-jin);color:var(--xz-ink);box-shadow:0 0 0 2px color-mix(in srgb,var(--xz-jin) 22%,transparent)}
+[data-panel="editor"] .editor-tools .paint-tool-tier{margin-left:5px;padding:0 4px;border-radius:6px;background:color-mix(in srgb,var(--xz-ink) 8%,transparent);font-size:10px;color:var(--xz-ink-3)}
+[data-panel="editor"] .editor-tools .paint-tool:has(.paint-tool-tier){opacity:.6;border-style:dashed}

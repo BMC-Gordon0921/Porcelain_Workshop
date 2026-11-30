@@ -1,6 +1,26 @@
 // v1.2 新增文案的英文对照（题签 / 导览牌 / 集章 / 展示柜 / 离线结算 / 窑变 / UI 小修）。
 // 中文是唯一真源；这里只补查表，不参与任何玩法逻辑。
 export const V12_EN = {
+  // —— v1.2.9 上色台几何工具 ——
+  '绘画工具': 'Painting tools',
+  '画笔': 'Brush',
+  '直线': 'Line',
+  '矩形': 'Rectangle',
+  '椭圆': 'Ellipse',
+  '多边形': 'Polygon',
+  '圆环': 'Ring',
+  '印花': 'Stamp',
+  '镜像': 'Mirror',
+  '环绕': 'Repeat around',
+  '花瓣': 'Petal',
+  '云纹': 'Cloud',
+  '菱形': 'Diamond',
+  '在瓷器上拖出一笔': 'Drag on the porcelain to draw a ',
+  '，松手才上色。': ', and the colour lands when you release.',
+  '按住拖动，按笔刷大小上色。': 'Hold and drag to paint with the brush size.',
+  '要上色台 Lv': ' needs painting bench Lv',
+  '，先升级上色台。': ' — upgrade the painting bench first.',
+
   // —— v1.3 施釉工序（施釉台 / 釉层 / 单色釉只看形制）——
   '施釉台': 'Glazing bench',
   '给器身挂上一层釉': 'Give the body a coat of glaze',
