@@ -44,7 +44,7 @@ test('a failed submission restarts the same level and requires a new clump',()=>
  c.piece.pixels=c.target.map(v=>v>1?v:0);glaze(c);const submitted=glazedPixels(c.piece.pixels,c.piece.glaze);c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,false);assert.deepEqual(r.pixels,submitted);assert.equal(c.level,0);assert.equal(c.attempt,2);assert.equal(c.hasClay,false);assert.equal(c.money,0);assert.deepEqual(c.piece.pixels,suppliedClay(c.target,1));c.collectClay();assert.equal(c.hasClay,true);
 });
 test('three passes unlock the post-campaign order picker',()=>{
- const c=new SculptureChallenge({tutorial:false});for(let i=0;i<3;i++){assert.equal(c.level,i);c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.piece.pixels=c.target.slice();glaze(c);c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.score,100);assert.equal(r.earned,180);assert.equal(c.delivered,i+1);}
+ const c=new SculptureChallenge({tutorial:false});for(let i=0;i<3;i++){assert.equal(c.level,i);c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.piece.pixels=c.target.slice();glaze(c);c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.score,100);assert.equal(r.earned,180);assert.equal(c.delivered,i+1);assert.equal(c.sellPiece(r.recorded),180);}
  assert.equal(c.completed,false);assert.equal(c.phase,'ready');assert.equal(c.canChoosePractice,true);assert.equal(c.money,540);assert.equal(c.submit().earned,0);assert.equal(c.hasClay,false);assert.equal(c.collectClay(),false);
 });
 test('firing adds no similarity and saved work retains the actual cuts and glaze',()=>{

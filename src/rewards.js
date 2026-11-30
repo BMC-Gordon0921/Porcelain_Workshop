@@ -17,7 +17,7 @@ export const REWARD_DEFS = Array.from({length: 4}, (_, scene) => ({
 
 // 某站的图鉴是否集齐：该站的 ORDERS_PER_SCENE 单各有一件入柜。
 export function sceneAtlasDone(pieces, scene) {
-  const levels = new Set(pieces.filter((p) => p?.scene === scene).map((p) => p.level));
+  const levels = new Set(pieces.filter((p) => p?.scene === scene && !p.practice && p.level <= ORDERS_PER_SCENE).map((p) => p.level));
   return levels.size >= ORDERS_PER_SCENE;
 }
 

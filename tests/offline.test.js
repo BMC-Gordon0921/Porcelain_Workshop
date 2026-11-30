@@ -32,6 +32,7 @@ test('sign tiers multiply their own station and pay only once', () => {
   c.scene = 0;
   for (let i = 0; i < 3; i++) c.results.push({scene: 0, level: i + 1, score: 100});
   c.pieces = [piece(0, 96), piece(1, 96)];
+  c.pieces.forEach(p=>c.autoPlaceInCabinet(p));
   assert.equal(c.buyDecal(3), true, '买最贵一档');
   const start = c.clock.lastAt;
   const first = c.collectOffline(start + 12 * HOUR);

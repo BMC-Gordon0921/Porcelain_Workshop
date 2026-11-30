@@ -7,7 +7,7 @@ const shape=c=>{c.startStation('wheel');c.beginStroke();c.stroke(8,40,24,40,18,'
 // v1.2.6：三类工艺都是「制胚 → 上色 → 一次烧成」，paint 对每一单都跑（v1.2.5 起单色釉也要画一遍）。
 const paint=c=>{c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();};
 const glaze=c=>{assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();};
-const pass=c=>{c.collectClay();shape(c);paint(c);c.piece.pixels=c.target.slice();glaze(c);c.fire();c.tick(60);return c.submit();};
+const pass=c=>{c.collectClay();shape(c);paint(c);c.piece.pixels=c.target.slice();glaze(c);c.fire();c.tick(60);const result=c.submit();if(result.recorded)c.sellPiece(result.recorded);return result;};
 const passThree=c=>{for(let i=0;i<3;i++)pass(c);};
 const restore=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
 
@@ -91,7 +91,7 @@ test('saved progress restores every phase including a paid but unapplied decal',
 });
 test('practice can top up migrated low balances without increasing scene pass count',()=>{
  const c=new SculptureChallenge({tutorial:false});assert.equal(c.beginPractice(),false);passThree(c);c.money=350;
- assert.equal(c.beginPractice(5),false);assert.equal(c.beginPractice(0),true);assert.equal(restore(c).phase,'practice');pass(c);assert.equal(c.money,470);assert.equal(c.scenePassed,3);assert.equal(c.delivered,3);assert.equal(c.phase,'ready');assert.equal(c.submit().earned,0);assert.equal(c.buyDecal(),true);
+ assert.equal(c.beginPractice(5),false);assert.equal(c.beginPractice(0),true);assert.equal(restore(c).phase,'practice');pass(c);assert.equal(c.money,374);assert.equal(c.scenePassed,3);assert.equal(c.delivered,3);assert.equal(c.phase,'ready');assert.equal(c.submit().earned,0);assert.equal(c.buyDecal(),true);
 });
 test('legacy saves preserve clay, passed levels and coins without treating five levels as final completion',()=>{
  const original=new SculptureChallenge({tutorial:false});for(let i=0;i<2;i++)pass(original);original.collectClay();original.piece.pixels[5050]=2;

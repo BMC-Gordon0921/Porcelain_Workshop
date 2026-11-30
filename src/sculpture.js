@@ -307,7 +307,7 @@ export function unpackMask(text,length){
 }
 // v1.2 新字段全部可选：任何一项不合法只回落到缺省值，绝不把整份存档判死。
 const signTier=v=>Number.isSafeInteger(v)&&v>=0&&v<=3?v:null;
-const restoredVariant=v=>v&&typeof v==='object'&&typeof v.glaze==='string'?{glaze:v.glaze,seed:Number.isFinite(v.seed)?v.seed:0,strength:Number.isFinite(v.strength)?Math.max(0,Math.min(1,v.strength)):0,zone:typeof v.zone==='string'?v.zone:'body',rarity:['common','fine','master'].includes(v.rarity)?v.rarity:'common'}:null;
+const restoredVariant=v=>v&&typeof v==='object'&&typeof v.glaze==='string'?{glaze:v.glaze,seed:Number.isFinite(v.seed)?v.seed:0,strength:Number.isFinite(v.strength)?Math.max(0,Math.min(1,v.strength)):0,zone:typeof v.zone==='string'?v.zone:'body',rarity:['common','fine','master'].includes(v.rarity)?v.rarity:'common',...(v.failed===true?{failed:true}:{})}:null;
 function restoreCollectionEntry({scene,signedAt}){
  const {id,product}=SCENES[scene];
  return Number.isSafeInteger(signedAt)&&signedAt>0&&signedAt<=8640000000000000?{scene,id,product,signedAt}:{scene,id,product};
@@ -346,15 +346,19 @@ function restorePieces(value,legacy=false){
   if(!p||!Number.isSafeInteger(p.scene)||p.scene<0||p.scene>3||!Number.isSafeInteger(p.level)||p.level<1||p.level>5)continue;
   if(!Number.isFinite(p.score)||p.score<0||p.score>100)continue;
   const restored=restoreThumb(p.thumb);if(!restored)continue;
-  const key=`${p.scene}:${p.level}`,glaze=glazeIndexForSite(p.scene);
+  const practice=p.practice===true,key=pieceKey(p.scene,p.level,practice),glaze=glazeIndexForSite(p.scene);
   const thumb=legacy&&glaze!==2?restored.map(v=>v===2?glaze:v):restored;kept.delete(key);
   const part=v=>Number.isFinite(v)&&v>=0&&v<=100?v:null;
   // 老档只存了 28×28 小图：标成旧作，柜子里给「重绘」入口（笔触已经找不回来了）。
   const piece={scene:p.scene,level:p.level,score:p.score,shape:part(p.shape),paint:part(p.paint),thumb,at:Number.isFinite(p.at)&&p.at>=0?p.at:0,variant:restoredVariant(p.variant)};
+  if(practice)piece.practice=true;
+  if(Number.isSafeInteger(p.price)&&p.price>0)piece.price=p.price;
+  if(p.sold===true)piece.sold=true;
   if(Array.isArray(p.thumb)&&p.thumb.length===LEGACY_THUMB_SIZE*LEGACY_THUMB_SIZE)piece.legacy=true;
   kept.set(key,piece);
  }
- return [...kept.values()].slice(-V12.showcase.pieceLimit);
+ const pieces=[...kept.values()];
+ return [...pieces.filter(piece=>!piece.practice).slice(-V12.showcase.pieceLimit),...pieces.filter(piece=>piece.practice)];
 }
 // 已领奖励 id：只认非空字符串，去重，封顶 32 条（远大于现有 4 条，留足将来扩展）。
 function restoreClaimed(value){
@@ -364,6 +368,7 @@ function restoreClaimed(value){
 // v1.2.1 展示柜：4 区各自独立，槽位存 `${scene}:${level}` 的件 key；坏字段只丢该格。
 // 上限由题签档位决定，存档里多出来的等级也压回去，避免旧档/改档越权。
 const SLOT_COUNT=V12.cabinet.tiers*V12.cabinet.slotsPerTier;
+const pieceKey=(scene,level,practice=false)=>scene+(practice?':practice:':':')+level;
 function restoreCabinet(value,gallery){
  const list=Array.isArray(value)?value:[];
  return Array.from({length:4},(_,scene)=>{
@@ -376,8 +381,10 @@ function restoreCabinet(value,gallery){
   for(let i=0;i<SLOT_COUNT;i++){
    const key=raw?.slots?.[i];
    if(typeof key!=='string'||seen.has(key))continue;
-   const [s,l]=key.split(':').map(Number);
-   if(s!==scene||!Number.isSafeInteger(l)||l<1||l>ORDERS_PER_SCENE)continue;
+   const [site,type,lesson]=key.split(':');
+   const practice=type==='practice',level=Number(practice?lesson:type);
+   if(!Number.isInteger(level)||level<1||level>(practice?PRESETS.length:ORDERS_PER_SCENE)||
+    key!==pieceKey(scene,level,practice)||Number(site)!==scene)continue;
    seen.add(key);slots[i]=key;
   }
   return {level,slots};
@@ -479,7 +486,7 @@ export class SculptureChallenge {
  // v1.2.4 通行证：只放行「下一个没去过的世界」，而且必须先让所有已解锁的站各自集满 2/3 页图鉴。
  // 回访已解锁的站永远免费；反复往返不会推进解锁（sceneProgress 只在真正离开那一站时写入），
  // 所以「来回刷已有进度」既不加页也不解锁。
- atlasPages(scene=this.scene){return new Set(this.pieces.filter(p=>p.scene===scene&&p.level<=ORDERS_PER_SCENE).map(p=>p.level)).size;}
+ atlasPages(scene=this.scene){return new Set(this.pieces.filter(p=>p.scene===scene&&!p.practice&&p.level<=ORDERS_PER_SCENE).map(p=>p.level)).size;}
  worldUnlocked(scene=this.scene){return this.atlasPages(scene)>=V12.worldGate.atlasPagesRequired;}
  visited(scene){return scene===this.scene||this.firstScene===scene||!!this.sceneProgress?.[scene];}
  isUnlockedScene(scene){return Number.isInteger(scene)&&scene>=0&&scene<SCENES.length&&(this.visited(scene)||this.isCollected(scene));}
@@ -504,12 +511,12 @@ export class SculptureChallenge {
  cabinetOpenSlots(scene=this.scene){return this.cabinetOf(scene).level*V12.cabinet.slotsPerTier;}
  cabinetUpgradeCost(scene=this.scene){const level=this.cabinetOf(scene).level;return level>=this.cabinetMaxLevel(scene)?null:V12.cabinet.upgradeCost[level]??null;}
  upgradeCabinet(scene=this.scene){const cost=this.cabinetUpgradeCost(scene);if(cost===null||this.money<cost)return false;this.money-=cost;this.cabinet[scene].level+=1;this.revision++;return true;}
- cabinetKey(piece){return `${piece.scene}:${piece.level}`;}
- cabinetSlots(scene=this.scene){const slots=this.cabinetOf(scene).slots;return Array.from({length:this.cabinetOpenSlots(scene)},(_,i)=>slots[i]?this.pieces.find(p=>p.scene===scene&&this.cabinetKey(p)===slots[i])||null:null);}
+ cabinetKey(piece){return pieceKey(piece.scene,piece.level,piece.practice);}
+ cabinetSlots(scene=this.scene){const slots=this.cabinetOf(scene).slots;return Array.from({length:this.cabinetOpenSlots(scene)},(_,i)=>slots[i]?this.pieces.find(p=>p.scene===scene&&!p.sold&&this.cabinetKey(p)===slots[i])||null:null);}
  placeInCabinet(index,key,scene=this.scene){
   const slots=this.cabinetOf(scene).slots;
   if(!Number.isInteger(index)||index<0||index>=this.cabinetOpenSlots(scene))return false;
-  if(!this.pieces.some(p=>p.scene===scene&&this.cabinetKey(p)===key))return false;
+  if(!this.pieces.some(p=>p.scene===scene&&!p.sold&&this.cabinetKey(p)===key))return false;
   const at=slots.indexOf(key);if(at>=0)slots[at]=null;
   slots[index]=key;this.revision++;return true;
  }
@@ -517,10 +524,32 @@ export class SculptureChallenge {
  autoPlaceInCabinet(piece){
   const scene=piece.scene,slots=this.cabinetOf(scene).slots,key=this.cabinetKey(piece),open=this.cabinetOpenSlots(scene);
   const at=slots.indexOf(key);
+  if(piece.sold){
+   for(let i=0;i<slots.length;i++)if(slots[i]===key)slots[i]=null;
+   return;
+  }
   if(at>=0&&at<open)return;
   if(at>=0)slots[at]=null;
-  let free=0;for(let i=0;i<open;i++)if(!slots[i]){free=i;break;}
-  slots[free]=key;
+  const free=slots.findIndex((slot,i)=>i<open&&!slot);
+  if(free>=0)slots[free]=key;
+ }
+ saleQuote(piece){
+  if(!piece||piece.scene!==this.scene||piece.sold||!(piece.practice?PRESETS[piece.level-1]:patternFor(piece.scene,piece.level))||
+    !Number.isFinite(piece.score)||piece.score<PASS_SCORE||!this.pieces.includes(piece))return null;
+  if(piece.price!==undefined)return piece.price;
+  // Earlier saves already paid the full commission on submission.
+  const kilnPremium=!!piece.variant&&!piece.variant.failed;
+  return Math.round(rewardForScore(piece.score)*.5*(kilnPremium?1.3:1));
+ }
+ sellPiece(piece){
+  const coins=this.saleQuote(piece);
+  if(coins===null)return null;
+  piece.sold=true;
+  const slots=this.cabinetOf(piece.scene).slots,key=this.cabinetKey(piece);
+  for(let i=0;i<slots.length;i++)if(slots[i]===key)slots[i]=null;
+  this.money+=coins;
+  this.revision++;
+  return coins;
  }
  // 题签一买就解锁该区展示柜的纹样装扮，但默认不应用，玩家自己挑。
  cabinetSkin(scene=this.scene){return this.signTier(scene)>0&&this.cabinetSkins?.[scene]===true;}
@@ -614,7 +643,9 @@ export class SculptureChallenge {
  get canChoosePractice(){return this.sceneComplete&&['ready','decal','crafted','complete'].includes(this.phase);}
  get signedAt(){return this.collection.find(item=>item.scene===this.scene)?.signedAt??null;}
  finishedOrdersPhase(){return this.isCollected()?'crafted':this.signTier()>0?'decal':'ready';}
- get preset(){if(this.repaint)return patternFor(this.scene,this.repaint.level)||PRESETS[this.level];return this.phase==='practice'||this.experience?PRESETS[this.level]||PRESETS[0]:patternFor(this.scene,this.level+1)||PRESETS[this.level];}
+ get preset(){const chosen=this.choice&&(patternsOfScene(this.scene).find(p=>p.id===this.choice)||PRESETS.find(p=>p.id===this.choice));if(chosen)return chosen;if(this.repaint)return patternFor(this.scene,this.repaint.level)||PRESETS[this.level];return this.phase==='practice'||this.experience?PRESETS[this.level]||PRESETS[0]:patternFor(this.scene,this.level+1)||PRESETS[this.level];}
+ // 这一件对应的第几单：玩家可能挑了别的单，不能只看 this.level。
+ get orderLevel(){const chosen=this.choice&&patternsOfScene(this.scene).find(p=>p.id===this.choice);return chosen?chosen.level:this.level+1;}
  // —— 工序（handoff §8/§9）：这一单按工艺决定走哪几道工序，完成判定只从 stepDone 进 ——
  get craft(){return craftOf(this.preset.id);}
  get steps(){return CRAFTS[this.craft].steps;}
@@ -660,7 +691,18 @@ export class SculptureChallenge {
  get stageIndex(){return this.kilnResult?3:this.hasPaint?2:this.hasShape?1:0;}
  get orders(){return this.phase==='levels'?patternsOfScene(this.scene).filter(p=>p.level>this.level).map((p,i)=>({id:this.scene*ORDERS_PER_SCENE+this.level+i+1,design:p.id})):this.phase==='practice'?[{id:SCENES.length*ORDERS_PER_SCENE+this.submissions+1,design:this.preset.id}]:[];}
  newPiece(){this.target=createTarget(this.preset.id,this.scene);this.legacyPaintTarget=false;this.piece={design:this.preset.id,stage:'sculpting',pixels:suppliedClay(this.target,this.stationLevel('clay')),glaze:new Uint8Array(SIZE*SIZE),revision:++this.revision};this.undoStack=[];this.redoStack=[];this.pendingStroke=null;this.edits=0;this.shapeEdits=0;this.hasClay=false;this.activeStation=null;this.fired=false;this.kiln=null;this.kilnResult=null;this._fireDrift=null;this.efficiency={elapsedMs:0,limitMs:efficiencyLimitMs(this.preset.id),eligible:false};}
- collectClay(){if(!this.canWork||!this.allowsStation('clay'))return false;this.experience=!!this.tutorialStep;this.newPiece();this.hasClay=true;this.efficiency.eligible=true;if(this.tutorialStep)this.tutorial={status:'active',step:'wheel'};return true;}
+ // 通关后的取泥台：非遗体验课 + 本场景全部订单，任选一张。
+ orderOptions(){if(!this.sceneComplete||this.completed)return [];const done=new Set(this.sceneResults.map(r=>r.level)),lesson=PRESETS[this.level]||PRESETS[0];return [{lesson:true,design:lesson.id,name:lesson.name,minutes:Math.round(efficiencyLimitMs(lesson.id)/60000),passed:false},...patternsOfScene(this.scene).map(p=>({lesson:false,level:p.level,design:p.id,name:p.name,passed:done.has(p.level),minutes:Math.round(efficiencyLimitMs(p.id)/60000)}))];}
+ designForClay(choice=null){
+  if(this.repaint)return patternFor(this.scene,this.repaint.level)?.id||null;
+  if(this.phase==='practice')return (PRESETS[this.level]||PRESETS[0]).id;
+  if(!this.sceneComplete||this.completed)return this.tutorialStep?(PRESETS[this.level]||PRESETS[0]).id:(patternFor(this.scene,this.level+1)||PRESETS[0]).id;
+  if(choice?.lesson)return (PRESETS[this.level]||PRESETS[0]).id;
+  const level=Number(choice?.level);
+  if(!Number.isInteger(level)||level<1||level>ORDERS_PER_SCENE)return null;
+  return patternsOfScene(this.scene).find(p=>p.level===level)?.id||null;
+ }
+ collectClay(choice=null){if(!this.canWork||!this.allowsStation('clay'))return false;const design=this.designForClay(choice);if(!design)return false;this.choice=design;this.experience=!patternsOfScene(this.scene).some(p=>p.id===design);this.newPiece();this.hasClay=true;this.efficiency.eligible=true;if(this.tutorialStep)this.tutorial={status:'active',step:'wheel'};return true;}
  stationLock(station){
   if(!this.canWork||!STATION_TOOLS[station])return null;
   if(!this.allowsStation(station))return 'tutorial';
@@ -838,45 +880,59 @@ export class SculptureChallenge {
   this.finishStroke();if(!this.canSubmit)return {valid:false,passed:false,earned:0,reason:'firing-required'};
   const duringTutorial=this.experience===true;
   this.advanceTutorial('serve');
-  const practice=this.phase==='practice'||duringTutorial;
+  const practice=this.phase==='practice'||duringTutorial,lesson=practice&&!this.repaint;
+  const orderLevel=this.orderLevel;
+  // 1.3.0：通关后再做一张已经通过的单＝额外制作：不进柜子、不计进度、不发首通，其余照常结算。
+  const extra=!practice&&this.sceneResults.some(r=>r.level===orderLevel);
   // v1.2.5 起单色釉单也要上色，彩绘照常计分（不再有「只看形制」的免评口径）。
-  const result={valid:true,...compareSculpture(this.piece.pixels,this.target,{glaze:this.piece.glaze}),scene:this.scene,practice,level:this.level+1,attempt:this.attempt,design:this.preset.id,pixels:glazedPixels(this.piece.pixels,this.piece.glaze),target:this.target.slice()};
+  const result={valid:true,...compareSculpture(this.piece.pixels,this.target,{glaze:this.piece.glaze}),scene:this.scene,practice,extra,level:orderLevel,attempt:this.attempt,design:this.preset.id,pixels:glazedPixels(this.piece.pixels,this.piece.glaze),target:this.target.slice()};
   const latest=this.kilnResult;
   const first=latest.firstFiring??latest;
   const grade=KILN_GRADES[first.grade];
   result.kiln={...first,variant:latest.variant,firings:latest.firings,refired:latest.refired,label:grade.label,multiplier:first.multiplier??grade.multiplier};
   result.refire=latest.firstFiring?{grade:latest.grade,label:KILN_GRADES[latest.grade].label,multiplier:latest.multiplier}:null;
-  result.baseEarned=rewardForScore(result.score);result.serveMultiplier=1+(this.stationLevel('serve')-1)*.1;
-  if(!practice&&this.sceneResults.some(r=>r.level===result.level))return {valid:false,earned:0};
-  Object.assign(result,orderIncome(result.baseEarned,{kiln:result.kiln.multiplier,refire:result.refire?.multiplier,serve:result.serveMultiplier,passed:result.passed,...this.efficiency,firstPass:!practice&&result.passed}));
-  this.money+=result.earned;
+  result.baseEarned=Math.round(rewardForScore(result.score)*(lesson?V12.showcase.lessonValueFactor:1));result.serveMultiplier=1+(this.stationLevel('serve')-1)*.1;
+  if(!practice&&!extra&&this.sceneResults.some(r=>r.level===result.level))return {valid:false,earned:0};
+  Object.assign(result,orderIncome(result.baseEarned,{kiln:result.kiln.multiplier,refire:result.refire?.multiplier,serve:result.serveMultiplier,passed:result.passed,...this.efficiency,firstPass:!practice&&!extra&&result.passed}));
+  if(result.passed){
+   if(extra)this.money+=result.earned;
+   else{
+    result.kilnSaleBonus=result.kiln.variant&&!result.kiln.variant.failed?Math.round(result.earned*.3):0;
+    result.price=result.earned+result.kilnSaleBonus;
+    result.recorded=this.recordPiece({...result,practice:lesson});
+   }
+  }else this.money+=result.earned;
   this.submissions++;
-  if(result.passed)this.shelf[this.scene]=Math.min(9,(this.shelf[this.scene]||0)+1);
+  if(result.passed&&!extra)this.shelf[this.scene]=Math.min(9,(this.shelf[this.scene]||0)+1);
   if(practice){
    this.experience=false;
-   if(this.repaint&&result.passed)this.recordPiece({...result,practice:false,level:this.repaint.level});
    this.repaint=null;
+   this.choice=null;
    this.phase=this.sceneComplete?this.finishedOrdersPhase():'levels';
    this.level=Math.min(this.scenePassed,ORDERS_PER_SCENE-1);
    this.attempt=1;this.newPiece();
   }
-  else if(result.passed){
+  else if(result.passed&&!extra){
    this.delivered++;
-   this.recordPiece(result);
    this.results.push({scene:this.scene,level:result.level,score:result.score,earned:result.earned,baseEarned:result.baseEarned,kiln:result.kiln,refire:result.refire,refireBonus:result.refireBonus,serveMultiplier:result.serveMultiplier,regularEarned:result.regularEarned,serveBonus:result.serveBonus,efficiency:result.efficiency,efficiencyBonus:result.efficiencyBonus,firstPassBonus:result.firstPassBonus});
    if(this.level===ORDERS_PER_SCENE-1)this.phase=this.finishedOrdersPhase();
    else this.level++;
-   this.attempt=1;this.newPiece();
-  }else this.restart();
+   this.attempt=1;this.choice=null;this.newPiece();
+  }
+  else if(result.passed){this.attempt=1;this.choice=null;this.newPiece();}
+  else this.restart();
   return result;
  }
  // 展示柜收录：通过的一单收一件（体验课不算），同 scene:level 留最新，最多 12 件。
  recordPiece(result){
-  if(!result?.passed||result.practice)return null;
+  if(!result?.passed||result.practice&&PRESETS[result.level-1]?.id!==result.design)return null;
   const piece={scene:result.scene,level:result.level,score:result.score,shape:Number.isFinite(result.shape)?result.shape:null,paint:Number.isFinite(result.paint)?result.paint:null,thumb:thumbOf(result.pixels),at:Date.now(),variant:restoredVariant(result.kiln?.variant)};
-  this.pieces=this.pieces.filter(p=>!(p.scene===piece.scene&&p.level===piece.level));
+  if(result.practice)piece.practice=true;
+  if(result.price>0)piece.price=result.price;
+  const key=this.cabinetKey(piece);
+  this.pieces=this.pieces.filter(p=>this.cabinetKey(p)!==key);
   this.pieces.push(piece);
-  if(this.pieces.length>V12.showcase.pieceLimit)this.pieces=this.pieces.slice(-V12.showcase.pieceLimit);
+
   this.autoPlaceInCabinet(piece);
   return piece;
  }
@@ -897,7 +953,7 @@ export class SculptureChallenge {
  markSeen(now=Date.now()){this.clock={lastAt:now};}
  // 打开游戏结算离线收益：钱到账、时钟归位、返回结算数据（不足门槛返回 null）。
  collectOffline(now=Date.now()){
-  const settlement=offlineSettlement({pieces:this.pieces,multipliers:this.gallery.map((_,i)=>this.signMultiplier(i)),lastAt:this.clock?.lastAt||0,now});
+  const settlement=offlineSettlement({pieces:SCENES.flatMap((_,scene)=>this.cabinetSlots(scene).filter(Boolean)),multipliers:this.gallery.map((_,i)=>this.signMultiplier(i)),lastAt:this.clock?.lastAt||0,now});
   this.markSeen(now);
   if(settlement){this.money+=settlement.coins;this.revision++;}
   return settlement;
@@ -906,11 +962,11 @@ export class SculptureChallenge {
  beginRepaint(scene,level){
   if(scene!==this.scene||!this.canChoosePractice)return false;
   if(!Number.isInteger(level)||!patternFor(this.scene,level))return false;
-  this.repaint={scene,level};this.phase='practice';this.level=level-1;this.attempt=1;this.newPiece();return true;
+  this.repaint={scene,level};this.choice=null;this.phase='practice';this.level=level-1;this.attempt=1;this.newPiece();return true;
  }
  beginPractice(level=0){
   if(!this.canChoosePractice||!Number.isInteger(level)||level<0||level>=PRESETS.length)return false;
-  this.repaint=null;this.phase='practice';this.level=level;this.attempt=1;this.newPiece();return true;
+  this.repaint=null;this.choice=null;this.phase='practice';this.level=level;this.attempt=1;this.newPiece();return true;
  }
  // 购签保留正在制作的作品。落签由图鉴页数单独决定。
  buyDecal(tier=1){
@@ -944,9 +1000,9 @@ export class SculptureChallenge {
   if(this.completed){if(this.phase!=='crafted')return false;this.phase='complete';return true;}
   return this.selectScene(SCENES.findIndex((_,i)=>!this.isCollected(i)));
  }
- sceneSnapshot(){return {repaintLevel:this.repaint?.level??null,legacyPaintTarget:this.legacyPaintTarget,phase:this.phase,level:this.level,attempt:this.attempt,pixels:Array.from(this.piece.pixels),glaze:packMask(this.piece.glaze),hasClay:this.hasClay,fired:this.fired,kilnResult:structuredClone(this.kilnResult),kiln:this.kiln?{...structuredClone(this.kiln),pixels:Array.from(this.kiln.pixels),stoking:false}:null,edits:this.edits,shapeEdits:this.shapeEdits,stage:this.piece.stage,efficiency:{...this.efficiency}};}
+ sceneSnapshot(){return {repaintLevel:this.repaint?.level??null,choice:this.choice||null,legacyPaintTarget:this.legacyPaintTarget,phase:this.phase,level:this.level,attempt:this.attempt,pixels:Array.from(this.piece.pixels),glaze:packMask(this.piece.glaze),hasClay:this.hasClay,fired:this.fired,kilnResult:structuredClone(this.kilnResult),kiln:this.kiln?{...structuredClone(this.kiln),pixels:Array.from(this.kiln.pixels),stoking:false}:null,edits:this.edits,shapeEdits:this.shapeEdits,stage:this.piece.stage,efficiency:{...this.efficiency}};}
  restoreSceneSnapshot(data){
-  this.phase=data.phase;this.level=data.level;this.attempt=data.attempt||1;
+  this.phase=data.phase;this.level=data.level;this.attempt=data.attempt||1;this.choice=typeof data.choice==='string'?data.choice:null;
   const replay=data.repaintLevel;
   this.repaint=this.phase==='practice'&&replay===this.level+1&&patternFor(this.scene,replay)?{scene:this.scene,level:replay}:null;
   this.newPiece();
@@ -992,7 +1048,12 @@ export class SculptureChallenge {
   c.tickets={upgrade:integer(data.tickets?.upgrade)?data.tickets.upgrade:0,sign:integer(data.tickets?.sign)?data.tickets.sign:0};
   // v9 及更早只有「主色」2 号一个釉位，换站改色。按各站自己的材料号重映射，旧件不再串色。
   // 旧档没有 cabinet 字段：把已有作品补摆进可开槽位（已摆好的是空操作）。
-  c.pieces.forEach(p=>c.autoPlaceInCabinet(p));
+  c.cabinet.forEach((cabinet,scene)=>{
+   const held=c.pieces.filter(piece=>piece.scene===scene&&!piece.sold);
+   const keys=new Set(held.map(piece=>c.cabinetKey(piece)));
+   cabinet.slots=cabinet.slots.map(key=>keys.has(key)?key:null);
+   if(!Array.isArray(data.cabinet?.[scene]?.slots))held.forEach(piece=>c.autoPlaceInCabinet(piece));
+  });
   c.sceneProgress=structuredClone(data.sceneProgress);
   if(data.version<10)for(let scene=0;scene<4;scene++){
    const snap=c.sceneProgress?.[scene],glaze=glazeIndexForSite(scene);

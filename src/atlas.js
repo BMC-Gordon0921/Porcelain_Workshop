@@ -8,7 +8,7 @@ export const pageKey = (scene, level) => `${scene}:${level}`;
 
 // 收录过这一单（展示柜里有件）就算解锁——图鉴跟着作品走，不看订单进度。
 export function isUnlocked(page, pieces = []) {
-  return pieces.some(p => p.scene === page.scene && p.level === page.level);
+  return pieces.some(p => !p.practice && p.scene === page.scene && p.level === page.level);
 }
 
 export function unlockedCount(pieces = []) {
@@ -30,6 +30,6 @@ export function diffLine(page, piece) {
 
 // 渲染数据：页面 + 你的作品（可能为 null）。上色只认瓷白/钴蓝两色，故不再逐色统计。
 export function pageView(page, pieces = []) {
-  const piece = pieces.find(p => p.scene === page.scene && p.level === page.level) || null;
+  const piece = pieces.find(p => !p.practice && p.scene === page.scene && p.level === page.level) || null;
   return {page, piece, unlocked: !!piece, diff: diffLine(page, piece)};
 }

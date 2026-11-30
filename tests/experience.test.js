@@ -8,7 +8,7 @@ const reload=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize
 const glaze=c=>{assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();};
 function pass(c){c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();glaze(c);assert.equal(c.fire(),true);c.tick(12);
  // v1.2.6 取消复烧：一次烧成就能交付，这里没有再补绘一轮的工序。
- assert.equal(c.submit().passed,true);}
+ const result=c.submit();assert.equal(result.passed,true);assert.equal(c.sellPiece(result.recorded),result.price);}
 const permutations=a=>a.length?a.flatMap((v,i)=>permutations(a.filter((_,j)=>i!==j)).map(rest=>[v,...rest])):[[]];
 test('worlds open only on the next world, and only once every unlocked world has two atlas pages',()=>{
  let c=new SculptureChallenge({tutorial:false});assert.equal(c.selectScene(0),true);

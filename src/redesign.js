@@ -45,7 +45,7 @@ export function updateQuestRail(state,handlers){
  if(key===sig)return;sig=key;
  const done=p>=4,step=STEPS[p],target=done?null:STATIONS.find(s=>s.id===step.id);
  board.innerHTML='<p class="quest-kicker">'+(state.canWork?'现在做这个':'本场景已完成')+'</p>'
-  +'<b class="quest-goal">'+(done?'这一件做完了，去交付台收硬币':step.label+' · '+step.what)+'</b>'
+  +'<b class="quest-goal">'+(done?'这一件做完了，去交付台估价':step.label+' · '+step.what)+'</b>'
   +'<button type="button" class="quest-cta" id="quest-cta">'+(done?'去贴花台':'去'+(CTA[step.id]||target?.name||step.label))+'<span>→</span></button>'
   +'<ol class="quest-steps">'+STEPS.map((s,i)=>'<li class="'+(i<p?'done':i===p?'now':'todo')+'"><span>'+(i<p?'✓':i+1)+'</span>'+s.label+'</li>').join('')+'</ol>';
  board.querySelector('#quest-cta').onclick=()=>{if(done||!state.canWork)H.routeTask();else H.openStation(step.id);};
@@ -70,7 +70,7 @@ export function enrichResult(r){
   +'<tr class="'+(main==='上色'?'weak':'')+'"><td>上色</td><td>'+paint.toFixed(1)+'</td><td>35%</td><td>'+gapP.toFixed(1)+'</td></tr>'
   +'</tbody></table>'
   +'<p class="explain-diagnosis"><b>主要差在'+main+'</b>：'+advice+'</p>'
-  +'<p class="explain-reward">'+money+'</p>'
+  +(r.passed?'':'<p class="explain-reward">'+money+'</p>')
   +'<p class="explain-standard">通关 80 分 · 60 分起有硬币 · 形状 65% + 上色 35%</p>';
  const anchor=panel.querySelector('.result-images')||document.getElementById('task-body');
  if(anchor)anchor.insertAdjacentElement('afterend',box);

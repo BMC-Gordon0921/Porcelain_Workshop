@@ -86,7 +86,7 @@ test('three minimum passes fund a decal without efficiency or kiln bonuses',()=>
   // 满形制 + 远超限时：拿到 100 分底薪与首通 +60，但没有效率 +20%、也不鼓风拿火候加成。
   c.piece.pixels=c.target.slice();
   c.advanceEfficiency(3_600_000);c.fire();c.tick(12);
-  const result=c.submit();assert.equal(result.passed,true);assert.equal(result.earned,160);
+  const result=c.submit();assert.equal(result.passed,true);assert.equal(result.earned,160);assert.equal(c.sellPiece(result.recorded),160);
  }
  assert.equal(c.money,480);assert.equal(c.orders.length,0);assert.equal(c.buyDecal(),true);assert.equal(c.money,480-V12.signTiers[0].price);
 });

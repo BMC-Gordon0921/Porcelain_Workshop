@@ -23,7 +23,7 @@ export function pieceRarity(piece) {
 
 // 每站柜格最多取最近 N 件。
 export function showcase(pieces, scene, limit = V12.showcase.perScene) {
-  return pieces.filter(piece => piece.scene === scene).slice(-limit);
+  return pieces.filter(piece => piece.scene === scene && !piece.sold).slice(-limit);
 }
 
 // 离线结算：小时数封顶 24h；每站按自身题签倍率放大；单次总额封顶 240。
@@ -37,14 +37,14 @@ export function offlineSettlement({pieces = [], multipliers = [], lastAt = 0, no
   const perScene = [];
   let raw = 0, gross = 0;
   for (let scene = 0; scene < 4; scene++) {
-    const list = pieces.filter(piece => piece.scene === scene);
+    const list = pieces.filter(piece => piece.scene === scene && !piece.sold);
     if (!list.length) continue;
-    const sceneRaw = list.reduce((sum, piece) => sum + pieceRate(pieceRarity(piece)) * hours, 0);
+    const sceneRaw = list.reduce((sum, piece) => sum + pieceRate(pieceRarity(piece)) * (piece.practice ? V12.showcase.lessonValueFactor : 1) * hours, 0);
     const multiplier = multipliers[scene] || 1;
     raw += sceneRaw; gross += sceneRaw * multiplier;
     perScene.push({scene, count: list.length, raw: Math.round(sceneRaw), multiplier, coins: Math.round(sceneRaw * multiplier)});
   }
   const coins = Math.min(capCoins, Math.round(gross));
   if (coins <= 0) return null;
-  return {coins, raw: Math.round(raw), gross: Math.round(gross), hours, count: pieces.length, capped: gross > capCoins, perScene};
+  return {coins, raw: Math.round(raw), gross: Math.round(gross), hours, count: perScene.reduce((sum, row) => sum + row.count, 0), capped: gross > capCoins, perScene};
 }

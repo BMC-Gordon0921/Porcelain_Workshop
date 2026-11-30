@@ -23,10 +23,10 @@ test('every workbench upgrade debits exact costs once, caps at three, and does n
   assert.equal(start-c.money,WORKBENCH_IDS.length*300);assert.equal(c.money,0);assert.ok(pixelsEqual(before,c.piece.pixels));assert.equal(c.upgradeStation('invalid'),false);assert.deepEqual(restore(c).workshopLevels,c.workshopLevels);
 });
 test('upgrades remain local to each scene and practice can fund a decal after investment',()=>{
-  let c=new SculptureChallenge({tutorial:false});c.money=1700;for(let i=0;i<3;i++)pass(c,300001);c.money=WORKBENCH_IDS.length*300+V12.signTiers[0].price-80;const purse=c.money;for(const id of WORKBENCH_IDS){c.upgradeStation(id,1);c.upgradeStation(id,2);}
+  let c=new SculptureChallenge({tutorial:false});c.money=1700;for(let i=0;i<3;i++)pass(c,300001);c.money=WORKBENCH_IDS.length*300+V12.signTiers[0].price-20;const purse=c.money;for(const id of WORKBENCH_IDS){c.upgradeStation(id,1);c.upgradeStation(id,2);}
   // 六台各两级升级一共 300×6：花掉的必须恰好是这个数，且花完买不起题签。
   assert.equal(purse-c.money,WORKBENCH_IDS.length*300);assert.equal(c.canPurchase,false);
-  assert.equal(c.beginPractice(),true);const r=pass(c);assert.equal(r.firstPassBonus,0);assert.ok(r.earned>0);assert.equal(c.scenePassed,3);assert.ok(c.canPurchase);c.buyDecal();c.applyDecal();c.nextScene();c=restore(c);assert.equal(c.stationLevel('clay'),1);assert.equal(c.workshopLevels[0].clay,3);
+  assert.equal(c.beginPractice(),true);const r=pass(c);assert.equal(r.firstPassBonus,0);assert.ok(r.earned>0);assert.equal(c.scenePassed,3);assert.equal(c.sellPiece(r.recorded),r.price);assert.ok(c.canPurchase);c.buyDecal();c.applyDecal();c.nextScene();c=restore(c);assert.equal(c.stationLevel('clay'),1);assert.equal(c.workshopLevels[0].clay,3);
 });
 test('supplied clay is a different starting shape per level, and升级确实更省事',()=>{
  for(const p of PRESETS){
@@ -119,6 +119,7 @@ test('clock policy separates workshop efficiency time from kiln-only time and al
 test('passed orders add one display piece per scene up to nine and persist',()=>{
  let c=new SculptureChallenge({tutorial:false});for(let i=0;i<3;i++){assert.equal(pass(c).passed,true);assert.equal(c.shelf[0],i+1);}
  for(let i=0;i<6;i++){assert.equal(c.beginPractice(),true);assert.equal(pass(c).passed,true);}assert.equal(c.shelf[0],9);
+ c.pieces.filter(p=>!p.practice).forEach(p=>c.sellPiece(p));
  assert.equal(c.buyDecal(),true);assert.equal(c.applyDecal(),true);assert.equal(c.nextScene(),true);assert.deepEqual(restore(c).shelf,[9,0,0,0]);
  const failed=new SculptureChallenge({tutorial:false});failed.collectClay();failed.shapeEdits=1;failed.piece.pixels=failed.target.map((v,i)=>Math.floor(i/SIZE)<60?(v>1?v:0):v);glaze(failed);fire(failed);assert.equal(failed.submit().passed,false);assert.equal(failed.shelf[0],0);
 });
