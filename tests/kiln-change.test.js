@@ -5,7 +5,7 @@ import {MATERIALS} from '../src/assets/data/materials.js';
 import {CAMPAIGN_PRESETS} from '../src/sculpture.js';
 import {V12} from '../src/assets/data/v12.js';
 
-// 一单做到能入窑：推泥、施釉（第一单是单色釉，没有彩绘工序）、第一次烧完。
+// 一单做到能入窑：推泥、画纹样（v1.2.5 起单色釉单也要上色）、施釉、第一次烧完。
 function fired(record = true) {
   const c = new SculptureChallenge({tutorial: false});
   c.collectClay();
@@ -14,12 +14,34 @@ function fired(record = true) {
   while (!c.piece.pixels[40 * SIZE + x]) x++;
   c.stroke(x - 1, 40, x + 15, 40, V12.handRadius.max, 'push');
   c.endStation();
+  // 单色釉单的首烧也要纹样：形制仍是手推的，纹样直接按目标补上（上色台本身由别的用例覆盖）。
+  c.piece.pixels = c.target.map((v, i) => (v > 1 ? v : c.piece.pixels[i]));
   c.startStation('glaze');
   c.dipGlaze();
   c.endStation();
   c.fire();
   c.tick(12);
   if (record) c.money = 0;
+  return c;
+}
+
+// 釉上彩单：先烧一次，再画釉上彩，之后走工序必需的复烧（不改釉色，只把彩烧定在釉面上）。
+function firedOnGlaze() {
+  const c = new SculptureChallenge({tutorial: false});
+  c.scene = 3;
+  c.collectClay();
+  c.startStation('wheel');
+  let x = 0;
+  while (!c.piece.pixels[40 * SIZE + x]) x++;
+  c.stroke(x - 1, 40, x + 15, 40, V12.handRadius.max, 'push');
+  c.endStation();
+  c.piece.pixels = c.target.slice();
+  assert.equal(c.fire(), true);
+  c.tick(12);
+  c.startStation('paint');
+  c.beginStroke();
+  assert.equal(c.stroke(45, 50, 60, 50, 4, 'paint', c.paintMaterial), true);
+  assert.equal(c.finishStroke(), true);
   return c;
 }
 
@@ -45,14 +67,13 @@ test('a piece fires at most twice', () => {
 
 test('the kiln change never touches score, shape or paint (A7)', () => {
   const c = fired();
-  // 单色釉单按形制评分（与 submit 同一口径），窑变前后必须一模一样。
-  const options = c.craft === 'monochrome' ? {classes: []} : undefined;
-  const before = compareSculpture(c.piece.pixels, c.target, options);
+  // 与 submit 同一口径（形制 + 上色，v1.2.5 起单色釉单也计上色），窑变前后必须一模一样。
+  const before = compareSculpture(c.piece.pixels, c.target);
   const pixels = c.piece.pixels.slice();
   c.fire('normal', {second: true, glaze: 'flare', zone: 'front'});
   c.tick(12);
   assert.deepEqual(c.piece.pixels, pixels, '窑变不改像素');
-  const after = compareSculpture(c.piece.pixels, c.target, options);
+  const after = compareSculpture(c.piece.pixels, c.target);
   assert.deepEqual(after, before);
   const result = c.submit();
   assert.equal(result.score, before.score);
@@ -92,4 +113,33 @@ test('display layer recolours only painted pixels, and only inside the zone', ()
   assert.equal(view.colors[VARIANT_SLOT], KILN_HEX.祭红);
   assert.ok(VARIANT_SLOT >= MATERIALS.length, '窑变槽不能与任何材料号撞车');
   assert.deepEqual(displayPixels(pixels, null), {pixels, colors: null});
+});
+
+// v1.2.5 回归：复烧时 kilnResult 还留着首烧的旧值，窑炉指针必须先看运行中的窑，否则会卡死在首烧进度。
+test('the kiln pointer follows the running refire instead of the finished first firing', () => {
+  const c = firedOnGlaze();
+  const first = c.kilnResult.progress;
+  assert.equal(c.kilnProgress(), first, '首烧结束后指针停在首烧结果');
+  assert.equal(c.refire(), true);
+  assert.ok(c.kiln, '复烧必须先建出一个运行中的窑');
+  assert.equal(c.kilnProgress(), c.kiln.heat, '运行中的窑优先于旧的 kilnResult');
+  assert.notEqual(c.kilnProgress(), first, '复烧期间不该再指向首烧的进度');
+  const heat = c.kiln.heat;
+  c.tick(3);
+  assert.equal(c.kilnProgress(), c.kiln.heat);
+  assert.notEqual(c.kiln.heat, heat, '窑内温度随烧制变化，指针跟着动');
+});
+
+// v1.2.5 回归：复烧烧完要换成新的 kilnResult（复烧结束 UI 靠对象身份判断完成）。
+test('a finished refire parks the pointer on the new result', () => {
+  const c = firedOnGlaze();
+  const first = c.kilnResult;
+  assert.equal(c.refire(), true);
+  c.tick(12);
+  assert.equal(c.kiln, null);
+  assert.notEqual(c.kilnResult, first, '复烧写出新的 kilnResult');
+  assert.equal(c.kilnResult.refired, true);
+  assert.equal(c.kilnResult.firings, 2);
+  assert.equal(c.kilnProgress(), c.kilnResult.progress, '烧完后指针停在新结果上');
+  assert.equal(c.nextStation(), 'serve');
 });

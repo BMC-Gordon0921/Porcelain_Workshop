@@ -1,4 +1,4 @@
-﻿import {installPreviewRetry} from './platform/preview-retry.js';
+import {installPreviewRetry} from './platform/preview-retry.js';
 import {openInitialOrder} from './tutorial.js';
 import {renderCoach, enableCoach, coachEnabled, panelStep} from './coach.js';
 import {startSpotlight, maybeStartSpotlight} from './spotlight.js';
@@ -135,7 +135,8 @@ function syncClocks(now=performance.now()){
  const policy=clockPolicy({started,helpOpen,hidden:document.hidden,focused,hasClay:state.hasClay,canWork:state.canWork,kind:activeTask?.kind,idle});
  if(idle!==idleNow){idleNow=idle;updateEfficiency();}
  efficiencyRunning=policy.efficiency;kilnRunning=policy.kiln;state.kilnPaused=!kilnRunning;
- if(!before&&state.kilnResult){stokeInputs.clear();announceKiln();}
+ // 复烧时 kilnResult 本来就非空，只有换了一个对象才算这一窑烧完（finishFiring 每次新建结果）。
+ if(before!==state.kilnResult){stokeInputs.clear();announceKiln();}
 }
 // 限时不是固定五分钟：本单越难给得越长（见 workshop.js EFFICIENCY_LIMITS_MS）。
 const efficiencyLimit=()=>state.efficiency?.limitMs||300000;
@@ -437,7 +438,7 @@ function mountRefire(){
 function announceKiln(){if(!state.kilnResult)return;save();sound('strike',state.kilnResult.grade);sound('coin');}
 function updateKiln(){
  if(activeTask?.kind!=='kiln')return;
- const k=state.kiln,result=state.kilnResult,heat=state.kilnProgress();
+ const k=state.kiln,result=k?null:state.kilnResult,heat=state.kilnProgress();
  const center=k?.center??result?.center??.6;
  const bands=k?.bands??result?.zones??fireBand(state.stationLevel('kiln'));
  $('kiln-good-zone').setAttribute('d',kilnArc(KILN_ARC(center-bands.good),KILN_ARC(center+bands.good),93,65));
@@ -471,7 +472,7 @@ function updateKiln(){
 }
 function openReview(){if(!tutorialGate('serve'))return;
  if(nearest?.id!=='serve')return;if(!state.canWork){openJourney();return;}if(!state.hasClay){toast('先带上你制作的瓷器，再到这里评分。','deny');return;}if(!state.hasShape||!state.preFireReady){toast(state.pendingPreFire==='underglaze'?'请先到上色台完成釉下彩，再烧制提交。':'请先到塑形台完成制胚，再烧制提交。');return;}
- taskShell('review',`${state.sceneInfo.name} · 第 ${state.level+1} 关`,'看看这件作品吧',(state.craft==='monochrome'?'这一单是单色釉：只看形制，不评彩绘。':state.craft==='onglaze'?'这一单是釉上彩：先烧成釉面，画完釉上彩再入窑复烧定色。评分由形状 65% 和上色 35% 组成。':'评分由形状 65% 和上色 35% 组成。')+'达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。',`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
+ taskShell('review',`${state.sceneInfo.name} · 第 ${state.level+1} 关`,'看看这件作品吧',(state.craft==='monochrome'?'这一单是单色釉：只用一种釉色，把纹样画一遍；釉由窑炉自动施。评分由形状 65% 和上色 35% 组成。':state.craft==='onglaze'?'这一单是釉上彩：先烧成釉面，画完釉上彩再入窑复烧定色。评分由形状 65% 和上色 35% 组成。':'评分由形状 65% 和上色 35% 组成。')+'达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。',`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
  $('keep-working').onclick=closeTask;$('confirm-review').onclick=submit;
  if(state.canRefire()){const note=document.createElement('p');note.className='kiln-note';note.textContent='还想试窑变：回窑炉再烧一次即可，只改釉色、不动分数。';document.querySelector('.review-pair')?.after(note);}
  if(!state.canSubmit){$('confirm-review').disabled=true;$('confirm-review').textContent=state.kiln?'请先完成烧制':state.refirePending?'请先到窑炉复烧定色':'请先到窑炉烧制';}
@@ -484,7 +485,7 @@ function submit(){
  const layers=result.layers||{};
  const layerLabel={underglaze:'釉下彩 · 纹样召回',glaze:'釉层覆盖',onglaze:'釉上彩 · 纹样召回'};
  const layerRows=['underglaze','glaze','onglaze'].map(step=>Number.isFinite(layers[step])?`<div class="score-detail layer-detail"><span>${layerLabel[step]}</span><b>${layers[step].toFixed(1)}%</b></div><div class="score-meter layer-meter"><span style="width:${layers[step]}%"></span></div>`:'').join('');
- const scoreRows=`<div class="score-detail"><span>${result.shapeOnly?'形制 · 单色釉只看形制':'形状 · 权重 65%'}</span><b>${result.shape.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.shape}%"></span></div>${result.shapeOnly||!Number.isFinite(result.paint)?'':`<div class="score-detail"><span>上色 · 权重 35%</span><b>${result.paint.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.paint}%"></span></div>`}${layerRows}`;
+ const scoreRows=`<div class="score-detail"><span>形状 · 权重 65%</span><b>${result.shape.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.shape}%"></span></div>${!Number.isFinite(result.paint)?'':`<div class="score-detail"><span>上色 · 权重 35%</span><b>${result.paint.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.paint}%"></span></div>`}${layerRows}`;
  taskShell('result',`${SCENES[result.scene].name} · ${result.practice?'非遗体验课':`第 ${result.level} 关`}`,result.passed?'作品通过啦！':'再完善一点，就更好了',result.passed?'本次得分与硬币已保存。':'本关需要达到 80%。这次获得的硬币保留，领取新瓷泥后继续尝试。',`<div class="result-layout"><div class="result-images"><figure><img src="${thumbnail(result.pixels,336)}" alt="提交的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[result.design]}" alt="参考作品"/><figcaption>订单参考</figcaption></figure></div><div class="score-card ${result.passed?'pass':'fail'}"><span class="score-label">相似度</span><strong>${result.score.toFixed(1)}<small>%</small></strong><b>${result.passed?'已通过':'未通过 · 重新尝试'}</b><p>通关标准 80%</p></div></div><details class="settlement-details" open><summary>结算详情</summary>${scoreRows}${result.kiln?`<div class="kiln-verdict grade-${result.kiln.grade}">火候 ${result.kiln.label} · 金币 ×${result.kiln.multiplier}</div>`:''}${result.kiln?.variant?`<div class="kiln-variant ${result.kiln.variant.failed?'failed':''}">窑变 · ${result.kiln.variant.glaze}釉 · 稀有度 ${ratingLabel(result.kiln.variant.rarity)}${result.kiln.variant.failed?'（这一窑没烧住，颜色留了第一次的）':''}</div>`:''}<div class="reward-breakdown"><span>基础奖励 <b>${result.baseEarned}</b> 币</span><span>火候加成 <b>+${result.kilnBonus}</b> 币</span><span>交付台加成 <b>+${result.serveBonus}</b> 币</span><span>效率奖励 <b>+${result.efficiencyBonus}</b> 币</span><span>首次通关 <b>+${result.firstPassBonus}</b> 币</span></div><div class="efficiency-result"><b>${result.efficiency.qualified?'效率达标 · +20%':'原有收益完整保留'}</b><span>效率用时 ${formatElapsed(result.efficiency.elapsedMs)} / 05:00</span></div></details><div class="earnings-banner"><b>+${result.earned} <small>硬币</small></b><span>当前余额 ${state.money} 币 · 本场景 ${state.scenePassed}/${ORDERS_PER_SCENE} 关</span></div><div class="task-action-row"><button class="primary-button" id="result-next">${next} <span>→</span></button></div>`);
  activeTask.result=result;$('result-next').onclick=()=>{if(result.practice||state.sceneComplete)openJourney();else openBrief();};
  // 一次性奖励（目前是图鉴集齐一站）：通过即刻发放，卡片里给一行说明。

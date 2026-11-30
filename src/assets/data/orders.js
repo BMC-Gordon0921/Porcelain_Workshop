@@ -2,12 +2,13 @@
 // 每一单按工艺决定要走过哪几道工序，工序决定「该去哪个工作台、色板里有哪些材料、进窑前缺哪一步」。
 // 工艺不是玩家选的，是这一单的史实做法；玩家只在给定材料里挑颜色。
 import {PATTERN_BY_ID} from './patterns.js';
-import {materialIndexOf, glazeIndexForSite, materialsForStep, STEP_LABEL} from './materials.js';
+import {materialIndexOf, glazeIndexForSite, underglazeIndexOfSite, materialsForStep, STEP_LABEL} from './materials.js';
 
 // steps 按工艺顺序排列；refire = 釉上彩画完要再进一次窑（与窑变的自选二次入窑是两件事）。
 // v1.2.4 起施釉并进窑炉（入窑自动整器满釉），工序里不再有独立的 glaze 一步。
+// v1.2.5 起单色釉单也要画一遍纹样（只用一色），工序名仍是「单色釉」。
 export const CRAFTS = {
- monochrome:{zh:'单色釉',en:'Monochrome glaze',steps:['shape'],refire:false},
+ monochrome:{zh:'单色釉',en:'Monochrome glaze',steps:['shape','underglaze'],refire:false},
  underglaze:{zh:'釉下彩',en:'Underglaze',steps:['shape','underglaze'],refire:false},
  onglaze:{zh:'釉上彩',en:'Overglaze',steps:['shape','onglaze'],refire:true},
 };
@@ -25,12 +26,12 @@ const CRAFT_OF={
 
 export const craftOf=id=>CRAFT_OF[id]||'underglaze';
 
-// 主色纹样用哪种材料：釉下彩画青花钴料，单色釉直接就是本站釉色（釉即纹样），釉上彩画朱红。
+// 主色纹样用哪种材料：釉下彩画青花钴料，单色釉用本站在釉色的釉下料（色同釉色，只有一色），釉上彩画朱红。
 export function paintMaterialFor(id,scene=0){
  // 体验课那五件没有登记在图案表里（没有史实工艺），沿用旧做法：主色就是本站釉色。
  if(!PATTERN_BY_ID[id])return glazeIndexForSite(scene);
  switch(craftOf(id)){
-  case 'monochrome':return glazeIndexForSite(scene);
+  case 'monochrome':return underglazeIndexOfSite(scene);
   case 'onglaze':return materialIndexOf('og-red');
   default:return materialIndexOf('ug-cobalt');
  }

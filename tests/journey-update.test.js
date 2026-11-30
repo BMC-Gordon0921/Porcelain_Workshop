@@ -10,10 +10,17 @@ function stroke(c,station,coords,tool){assert.equal(c.startStation(station),true
 // 泥形随取泥台等级变，推泥的起笔点从当前泥的真实左缘算。
 function wheelStroke(c){let x=0;while(x<SIZE&&!c.piece.pixels[40*SIZE+x])x++;stroke(c,'wheel',[x-1,40,x+15,40,34],'push');}
 function carveStroke(c){let x=0;while(x<SIZE&&!c.piece.pixels[75*SIZE+x])x++;stroke(c,'carve',[x+1,75,x+4,75,2],'cut');}
+// 单色釉单的彩绘步用本单釉料（c.paintMaterial），落笔位置无所谓，够到目标纹样才算画完。
+function paintStroke(c){assert.equal(c.startStation('paint'),true);c.beginStroke();assert.equal(c.stroke(45,50,60,50,4,'paint',c.paintMaterial),true);assert.equal(c.finishStroke(),true);}
+// 一笔只盖住目标纹样的一小部分，手画达不到覆盖率门槛：直接按目标补满纹样像素。
+function paintTarget(c){for(let i=0;i<c.target.length;i++)if(c.target[i]>1)c.piece.pixels[i]=c.target[i];}
 function prepareTutorial(c){
  c.advanceTutorial('move');assert.equal(c.collectClay(),true);
  wheelStroke(c);
  carveStroke(c);
+ // v1.2.5：教学在雕刻和入窑之间多了一步上色，单色釉单不画纹样进不了窑。
+ paintStroke(c);
+ paintTarget(c);
 }
 test('tutorial requires real ordered actions, persists, and undo no longer rewinds teaching',()=>{
  let c=new SculptureChallenge();assert.equal(c.collectClay(),false);assert.equal(c.tutorial.step,'move');
@@ -25,7 +32,7 @@ test('tutorial requires real ordered actions, persists, and undo no longer rewin
  c.undo();assert.equal(c.tutorial.step,'carve');assert.equal(c.hasShape,false);
  c.redo();assert.equal(c.tutorial.step,'carve');assert.equal(c.hasShape,true);
  c=restore(c);assert.equal(c.tutorial.step,'carve');assert.equal(c.stationAccess('paint').allowed,false);
- carveStroke(c);assert.equal(c.tutorial.step,'kiln');
+ carveStroke(c);assert.equal(c.tutorial.step,'paint');
  c.collectClay();assert.equal(c.tutorial.step,'wheel');assert.deepEqual(c.piece.pixels,suppliedClay(c.target,1));
 });
 test('first valid submission ends teaching even on failure, without completing an order',()=>{

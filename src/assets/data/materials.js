@@ -1,4 +1,4 @@
-// 材料登记表（docs/artifact-workbench-handoff.md §1）：数组下标就是像素里存的材料号。
+﻿// 材料登记表（docs/artifact-workbench-handoff.md §1）：数组下标就是像素里存的材料号。
 // 0 = 器外 / 无瓷；其余条目只能往末尾追加，绝不重排既有下标，否则旧存档整件变色。
 // 色名与色值只来自已批准的地点数据，不许在这里现填猜测值。
 import {PLACES} from '../../places.js';
@@ -22,6 +22,9 @@ export const MATERIALS=[
  // 釉上彩：烧成后画在釉面，低火复烧；朱红与翠绿是斗彩/粉彩的两支主色。
  {id:'og-red',step:'onglaze',name:{zh:'釉上朱红',en:'Overglaze vermilion'},hex:'#ad3a2c'},
  {id:'og-green',step:'onglaze',name:{zh:'釉上翠绿',en:'Overglaze jade green'},hex:'#3f6b52'},
+ // 单色釉单（v1.2.5 起也要画一遍）：一支本站在釉色的釉下彩。色值同本站釉色，
+ // 所以单色釉成品仍是一个颜色；记在釉下彩工序上，工序判定才认这一笔。追加在末尾，既有下标不动。
+ ...PLACES.map(place=>({id:`ug-${place.id}`,step:'underglaze',site:place.id,name:{zh:`${place.glaze}彩料`,en:`Underglaze, ${GLAZE_EN[place.id]||place.glaze}`},hex:place.color})),
 ];
 // 透明釉：不是颜料，是「这一格已经施过釉」的状态；显示成瓷白，但记录在釉层里。
 export const CLEAR_GLAZE={id:'clear-glaze',step:'glaze',transparent:true,name:{zh:'透明釉',en:'Clear glaze'},hex:'#f2efe5'};
@@ -40,6 +43,11 @@ export function glazeIndexForSite(sceneOrId){
  const site=typeof sceneOrId==='string'?sceneOrId:PLACES[Number.isSafeInteger(sceneOrId)?sceneOrId:0]?.id;
  return materialIndexOf(`glaze-${site}`);
 }
+// 单色釉单的釉下彩色：色值同本站釉色（见上面的 ug-<site> 条目）。
+export const underglazeIndexOfSite=sceneOrId=>{
+ const site=typeof sceneOrId==='string'?sceneOrId:PLACES[Number.isSafeInteger(sceneOrId)?sceneOrId:0]?.id;
+ return materialIndexOf(`ug-${site}`);
+};
 export const materialName=(index,lang='zh')=>MATERIALS[index]?MATERIALS[index].name[lang==='en'?'en':'zh']:'';
 export const materialHex=index=>MATERIALS[index]?.hex||'';
 // 色板 = 这一单目标里真正出现的材料：任一目标色号都必然可选，也不会冒出用不上的颜色。

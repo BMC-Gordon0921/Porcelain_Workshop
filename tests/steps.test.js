@@ -1,5 +1,5 @@
 // 工序（shape / underglaze / glaze / onglaze）作为单一入口的验收：
-// 每一步的完成判定、按工序派生的下一站、单色釉只按形制评分、釉层的存读与撤销。
+// 每一步的完成判定、按工序派生的下一站、单色釉也要上色（v1.2.5）、釉层的存读与撤销。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SculptureChallenge, SIZE, compareSculpture, packMask, unpackMask} from '../src/sculpture.js';
@@ -46,34 +46,39 @@ test('每单的工序表与 craftOf 一致，三站顺序由工序派生', () =>
     assert.equal(c.craft, craft, `${c.preset.id} 的工艺`);
     assert.equal(c.craft, craftOf(c.preset.id));
     assert.deepEqual(c.steps, stepsOf(c.preset.id).map((s) => s.step));
-    assert.deepEqual(c.steps, ['monochrome', 'onglaze'].includes(craft)
-      ? craft === 'monochrome' ? ['shape'] : ['shape', 'onglaze']
+    assert.deepEqual(c.steps, craft === 'onglaze'
+      ? ['shape', 'onglaze']
       : ['shape', 'underglaze']);
   }
-  // 单色釉不进上色台，制胚完直接去窑炉（v1.2.4 施釉已并入窑炉）。
+  // v1.2.5 起单色釉单也要先画一遍纹样：制胚完的下一站是上色台，不是窑炉。
   const mono = challenge(0, 0);
   shaped(mono);
-  assert.equal(mono.pendingStep, null);
-  assert.equal(mono.nextStation(), 'kiln');
-  assert.equal(mono.stationAccess('paint').allowed, false);
-  assert.equal(mono.stationAccess('paint').next, 'kiln');
+  assert.equal(mono.pendingStep, 'underglaze');
+  assert.equal(mono.nextStation(), 'paint');
+  assert.equal(mono.stationAccess('paint').allowed, true);
+  assert.equal(mono.preFireReady, false);
+  assert.equal(mono.fire(), false, '没画纹样不能入窑');
 });
 
-test('单色釉订单只按形制评分：形制满分、一点彩都不画也算通过', () => {
+test('单色釉单也要上色：形制 65% + 上色 35%，没画纹样窑都不开', () => {
   const c = challenge(0, 0);
   shaped(c);
+  assert.equal(c.craft, 'monochrome');
+  assert.equal(c.fire(), false, '单色釉单没画纹样不能入窑');
+  // 只抹掉纹样、器形保持：釉下彩一层零分，总分到不了 80（形制 65% + 上色 35%）。
+  const bald = compareSculpture(c.target.map((v) => (v > 1 ? 0 : v)), c.target);
+  assert.equal(bald.layers.underglaze, 0, '釉下彩一分没有');
+  assert.ok(bald.layers.shape < 100, '纹样也在轮廓里，抹掉纹样轮廓分跟着掉');
+  assert.equal(bald.passed, false, '少了上色就过不了 80');
+  // 用本站釉下料把纹样补上，才够满分通过。
   c.piece.pixels = c.target.slice();
   dip(c);
-  assert.equal(c.craft, 'monochrome');
   const result = fired(c);
   assert.equal(result.shape, 100);
+  assert.equal(result.layers.underglaze, 100);
   assert.equal(result.score, 100);
   assert.equal(result.passed, true);
-  assert.equal(result.shapeOnly, true, '结算时只报形制');
-  // 同一份目标交给彩绘单，缺彩绘就不该满分 —— 说明权重确实落在形制上而不是被抹平。
-  const painted = challenge(0, 1);
-  assert.equal(compareSculpture(painted.target, painted.target).score, 100);
-  assert.equal(compareSculpture(painted.target, painted.target, {classes: []}).score, 100);
+  assert.equal(result.shapeOnly, undefined, 'v1.2.5 起没有「只按形制」的免评标记');
 });
 
 test('入窑自动整器满釉：不用再跑施釉台，釉层盖住九成才算过', () => {
@@ -83,10 +88,13 @@ test('入窑自动整器满釉：不用再跑施釉台，釉层盖住九成才�
   assert.ok(shapePixels > 0);
   assert.equal(c.glazeCoverage(), 0);
   assert.equal(c.stepDone('glaze'), false);
-  // 制胚完就算准备好入窑：施釉不再是玩家要补的一步。
+  // 制胚完还差上色这一步：施釉不用玩家动手，但纹样得先画。
+  assert.equal(c.pendingPreFire, 'underglaze');
+  assert.equal(c.preFireReady, false);
+  c.piece.pixels = c.target.slice();
   assert.equal(c.pendingPreFire, null);
   assert.equal(c.preFireReady, true);
-  assert.equal(c.fire(), true, '制胚完就能入窑，入窑时自动满釉');
+  assert.equal(c.fire(), true, '纹样画完就能入窑，入窑时自动满釉');
   assert.ok(c.glazeCoverage() >= 0.9);
   assert.equal(c.stepDone('glaze'), true);
   assert.equal(c.hasGlaze, true);

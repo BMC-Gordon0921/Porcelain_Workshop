@@ -9,8 +9,8 @@ const restore=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serializ
 const rowEdge=(pixels,row)=>{let x=0;while(x<SIZE&&!pixels[row*SIZE+x])x++;return x;};
 function pushAt(c,row,dx,options){const b=c.piece.pixels.slice(),x=rowEdge(b,row)-1,g=clayEdge(b,x,row,34);c.beginStroke();const ok=c.stroke(x,row+.5,x+dx,row+.5,34,'push',2,b,g,options);c.finishStroke();return ok;}
 function shape(c){c.startStation('wheel');pushAt(c,40,-12);}
-// 单色釉单没有彩绘工序：上色台会被准入挡掉，这里只画釉下彩/釉上彩单的彩绘。
-function paint(c){if(c.craft==='monochrome')return;c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();}
+// v1.2.5 起单色釉单也要画一遍纹样：上色台对四类单都开放，只有釉上彩单的彩绘排在烧成之后。
+function paint(c){if(c.craft==='onglaze')return;c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();}
 // v1.2.4：施釉并入窑炉，进窑那一刻自动整器满釉，这里不再有单独的上釉工位。
 function glaze(c){void c;}
 function fire(c,seconds=null){c.fire();if(!seconds){c.tick(60);return;}c.kiln.seconds=seconds;c.kiln.remaining=0;c.finishFiring();}
@@ -78,8 +78,8 @@ test('straight painting replaces the live preview and mirror paint respects clay
  assert.equal(c.piece.pixels[top*SIZE+mirror],2,'镜像笔迹落在对侧');
  assert.equal(c.piece.pixels[0],0);c.undo();assert.ok(pixelsEqual(c.piece.pixels,b));
 });
-test('firing lasts a fixed twelve seconds and needs shaping only (glaze is automatic)',()=>{
- const c=new SculptureChallenge({tutorial:false});c.collectClay();assert.equal(c.fire(),false);shape(c);assert.equal(c.fire(),true);
+test('firing lasts a fixed twelve seconds and needs shape plus paint (glaze is automatic)',()=>{
+ const c=new SculptureChallenge({tutorial:false});c.collectClay();assert.equal(c.fire(),false);shape(c);assert.equal(c.fire(),false,'单色釉单没画纹样不能入窑');c.piece.pixels=c.target.slice();assert.equal(c.fire(),true);
  assert.ok(c.glazeCoverage()>=.9,'入窑自动整器满釉');
  assert.equal(c.kiln.duration,FIRE_DURATION);assert.equal(c.kiln.remaining,FIRE_DURATION);assert.ok(c.kiln.center>=.48&&c.kiln.center<=.72);
  c.setStoking(true);c.tick(1);assert.ok(c.kiln.heat>.18);c.setStoking(false);const hot=c.kiln.heat;c.tick(1);assert.ok(c.kiln.heat<hot);
@@ -88,12 +88,12 @@ test('firing lasts a fixed twelve seconds and needs shaping only (glaze is autom
 test('grade thresholds reward the share of perfect and good seconds',()=>{
  assert.equal(fireGrade({perfect:9,good:0,fair:3}),'perfect');assert.equal(fireGrade({perfect:5,good:4,fair:3}),'good');assert.equal(fireGrade({perfect:0,good:0,fair:12}),'plain');
  assert.ok(Math.abs(fireRatio({perfect:6,good:4,fair:2})-8/12)<1e-12);assert.ok(Math.abs(fireBand(2).good-.132)<1e-9);assert.ok(Math.abs(fireBand(2).perfect-.049)<1e-9);assert.ok(fireBand(3).good>fireBand(2).good);
- const c=new SculptureChallenge({tutorial:false});c.collectClay();shape(c);glaze(c);c.fire();c.kiln.seconds={perfect:8,good:3,fair:1};c.kiln.remaining=0;c.finishFiring();assert.equal(c.kilnResult.grade,'perfect');assert.equal(c.kilnResult.multiplier,1.25);
- const d=new SculptureChallenge({tutorial:false});d.collectClay();shape(d);glaze(d);d.money=100;d.upgradeStation('kiln');d.fire();d.kiln.seconds={perfect:12,good:0,fair:0};d.kiln.remaining=0;d.finishFiring();assert.equal(d.kilnResult.multiplier,1.35);assert.deepEqual(restore(d).kilnResult,d.kilnResult);
+ const c=new SculptureChallenge({tutorial:false});c.collectClay();shape(c);glaze(c);c.piece.pixels=c.target.slice();c.fire();c.kiln.seconds={perfect:8,good:3,fair:1};c.kiln.remaining=0;c.finishFiring();assert.equal(c.kilnResult.grade,'perfect');assert.equal(c.kilnResult.multiplier,1.25);
+ const d=new SculptureChallenge({tutorial:false});d.collectClay();shape(d);glaze(d);d.piece.pixels=d.target.slice();d.money=100;d.upgradeStation('kiln');d.fire();d.kiln.seconds={perfect:12,good:0,fair:0};d.kiln.remaining=0;d.finishFiring();assert.equal(d.kilnResult.multiplier,1.35);assert.deepEqual(restore(d).kilnResult,d.kilnResult);
 });
 test('efficiency uses the order difficulty limit, never discounts, and excludes failed work',()=>{
   const probe=new SculptureChallenge({tutorial:false});const limit=probe.efficiency.limitMs;assert.equal(limit,360000,'第 0 区首单是难度 2，限时六分钟');for(const [ms,bonus] of [[limit-1,20],[limit,20],[limit+0.001,0],[limit*2,0]]){const c=new SculptureChallenge({tutorial:false}),r=pass(c,ms);assert.equal(r.efficiencyBonus,bonus);assert.equal(r.earned,160+bonus);assert.equal(r.regularEarned,100);}
- const c=new SculptureChallenge({tutorial:false});c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.map((v,i)=>Math.floor(i/SIZE)<60?v:0);glaze(c);fire(c);const r=c.submit();assert.equal(r.passed,false);assert.equal(r.efficiencyBonus,0);assert.equal(r.firstPassBonus,0);
+ const c=new SculptureChallenge({tutorial:false});c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.map((v,i)=>Math.floor(i/SIZE)<60?(v>1?v:0):v);glaze(c);fire(c);const r=c.submit();assert.equal(r.passed,false);assert.equal(r.efficiencyBonus,0);assert.equal(r.firstPassBonus,0);
  const failed=orderIncome(70,{passed:false,eligible:true,elapsedMs:100,kiln:1.25,serve:1.2});assert.equal(failed.regularEarned,105);assert.equal(failed.earned,105);
 });
 test('reward rounding and first pass bonuses remain outside efficiency multiplication',()=>{
@@ -106,7 +106,7 @@ test('old saves retain income and clay, with efficiency starting on the next new
  const c=new SculptureChallenge({tutorial:false});pass(c);c.collectClay();c.advanceEfficiency(12);for(const version of [4,5]){const legacy={...c.serialize(),version};if(version===4)legacy.results=legacy.results.map(({scene,...r})=>r);const d=SculptureChallenge.restore(legacy);assert.equal(d.money,c.money);assert.equal(d.hasClay,true);assert.equal(d.efficiency.eligible,false);assert.equal(d.stationLevel('clay'),1);d.collectClay();assert.equal(d.efficiency.eligible,true);}
 });
 test('unfinished firings resume paused on reload without resetting efficiency, bad optional fields do not erase progress',()=>{
- const c=new SculptureChallenge({tutorial:false});c.collectClay();shape(c);glaze(c);c.advanceEfficiency(12345);c.fire();c.setStoking(true);c.tick(.5);const saved=c.serialize();saved.workshopLevels=[{clay:99}];const d=SculptureChallenge.restore(saved);assert.equal(d.kiln.remaining,c.kiln.remaining);assert.equal(d.kiln.stoking,false);assert.equal(d.efficiency.elapsedMs,12345);assert.equal(d.stationLevel('clay'),1);
+ const c=new SculptureChallenge({tutorial:false});c.collectClay();shape(c);glaze(c);c.piece.pixels=c.target.slice();c.advanceEfficiency(12345);c.fire();c.setStoking(true);c.tick(.5);const saved=c.serialize();saved.workshopLevels=[{clay:99}];const d=SculptureChallenge.restore(saved);assert.equal(d.kiln.remaining,c.kiln.remaining);assert.equal(d.kiln.stoking,false);assert.equal(d.efficiency.elapsedMs,12345);assert.equal(d.stationLevel('clay'),1);
 });
 test('clock policy separates workshop efficiency time from kiln-only time and all pauses',()=>{
  const base={started:true,helpOpen:false,hidden:false,focused:true,hasClay:true,canWork:true};
@@ -120,7 +120,7 @@ test('passed orders add one display piece per scene up to nine and persist',()=>
  let c=new SculptureChallenge({tutorial:false});for(let i=0;i<3;i++){assert.equal(pass(c).passed,true);assert.equal(c.shelf[0],i+1);}
  for(let i=0;i<6;i++){assert.equal(c.beginPractice(),true);assert.equal(pass(c).passed,true);}assert.equal(c.shelf[0],9);
  assert.equal(c.buyDecal(),true);assert.equal(c.applyDecal(),true);assert.equal(c.nextScene(),true);assert.deepEqual(restore(c).shelf,[9,0,0,0]);
- const failed=new SculptureChallenge({tutorial:false});failed.collectClay();failed.shapeEdits=1;failed.piece.pixels=failed.target.map((v,i)=>Math.floor(i/SIZE)<60?v:0);glaze(failed);fire(failed);assert.equal(failed.submit().passed,false);assert.equal(failed.shelf[0],0);
+ const failed=new SculptureChallenge({tutorial:false});failed.collectClay();failed.shapeEdits=1;failed.piece.pixels=failed.target.map((v,i)=>Math.floor(i/SIZE)<60?(v>1?v:0):v);glaze(failed);fire(failed);assert.equal(failed.submit().passed,false);assert.equal(failed.shelf[0],0);
 });
 test('kiln replaces a new piece even if its revision repeats and disposes the old geometry',()=>{
  const kiln=createKilnModel(),first=new Uint8Array(SIZE*SIZE),next=first.slice();first[56*SIZE+56]=1;next[56*SIZE+60]=2;
@@ -130,7 +130,7 @@ test('kiln replaces a new piece even if its revision repeats and disposes the ol
 });
 
 test('normal firing uses 70% heat and cooling rates and legacy saves restore at fast pace',()=>{
- const prepare=()=>{const c=new SculptureChallenge({tutorial:false});c.collectClay();shape(c);glaze(c);return c;};
+ const prepare=()=>{const c=new SculptureChallenge({tutorial:false});c.collectClay();shape(c);glaze(c);c.piece.pixels=c.target.slice();return c;};
  const slow=prepare(),fast=prepare();
  slow.fire();fast.fire('fast');
  const initial=slow.kiln.heat;
@@ -153,8 +153,10 @@ test('从菜单重看教学：按现有进度挑步骤，不逼玩家重领瓷�
  c.hasClay=true;
  assert.equal(c.restartTutorial().id,'wheel');
  c.shapeEdits=1;
- // 单色釉单的工序表只有 shape：形制做完后教学直接挑窑炉（v1.2.4 施釉已并入窑炉）。
- assert.equal(c.restartTutorial().id,'kiln');
+ // 单色釉单的工序表是 shape→underglaze：形制做完后教学挑上色（v1.2.5），烧成后才是交付。
+ assert.equal(c.restartTutorial().id,'paint');
+ // 这道彩绘工序也要画完（形制之外还有纹样），再标烧成，教学才该挑交付。
+ c.piece.pixels=c.target.slice();
  c.fired=true;
  assert.equal(c.restartTutorial().id,'serve');
  assert.equal(c.tutorialStep.id,'serve');

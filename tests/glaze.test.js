@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PLACES} from '../src/places.js';
 import {PALETTE, createTarget, compareSculpture, SculptureChallenge, SIZE} from '../src/sculpture.js';
-import {MATERIALS, MATERIAL_BY_ID, glazeIndexForSite, paletteForTarget, isGlaze, materialIndexOf} from '../src/assets/data/materials.js';
+import {MATERIALS, MATERIAL_BY_ID, glazeIndexForSite, underglazeIndexOfSite, paletteForTarget, isGlaze, materialIndexOf} from '../src/assets/data/materials.js';
 import {PATTERNS} from '../src/assets/data/patterns.js';
 import {craftOf, stepsOf} from '../src/assets/data/orders.js';
 
@@ -29,17 +29,18 @@ test('材料登记表：下标稳定、id 唯一、站点釉色各占一号', ()
   assert.equal(MATERIAL_BY_ID['glaze-taoxichuan'].index, glazeIndexForSite(3));
 });
 
-test('同一站的目标用本站材料：单色釉是本站釉色，釉下彩是钴料，换站不会串色', () => {
+test('同一站的目标用本站材料：单色釉是本站釉色的釉下料，釉下彩是钴料，换站不会串色', () => {
   // 釉下彩单：目标里的纹样是钴料，本站釉色不进目标（釉层另存）。
   const under = PATTERNS.find(p => p.scene === 2 && p.id === 's2-1-lotus-jar') || PATTERNS.find(p => p.scene === 2);
   const underSeen = new Set(createTarget(under.id, 2));
   assert.ok(underSeen.has(materialIndexOf('ug-cobalt')), '釉下彩的纹样必须是钴料');
   assert.ok(!underSeen.has(glazeIndexForSite(2)), '釉层不该画进目标像素');
-  // 单色釉单：整器就是本站釉色，换站必须换色。
+  // v1.2.5 起单色釉单也要上色：目标里是「本站釉色」的釉下料（色值同釉色、材料号不同），换站必须换号。
   const mono = 's2-2-monk-cap-ewer';
   const monoSeen = new Set(createTarget(mono, 2));
-  assert.ok(monoSeen.has(glazeIndexForSite(2)), '单色釉的目标里必须出现本站釉料号');
-  assert.ok(!monoSeen.has(glazeIndexForSite(0)), '不能出现别站的釉料号');
+  assert.ok(monoSeen.has(underglazeIndexOfSite(2)), '单色釉的目标里必须是本站釉色的釉下料');
+  assert.ok(!monoSeen.has(underglazeIndexOfSite(0)), '不能出现别站的釉下料号');
+  assert.ok(!monoSeen.has(glazeIndexForSite(2)), '釉层材料不进目标像素');
   assert.equal(createTarget(mono, 2).join(), createTarget(mono).join(), '默认场景取自订单本身');
 });
 
@@ -130,10 +131,12 @@ test('评分细分按工序拆成形制/釉下彩/釉层/釉上彩', () => {
   // 釉层只盖一半时，釉层细分如实反映覆盖率。
   const half = glazeMask.map((v, i) => (Math.floor(i / SIZE) < 60 ? v : 0));
   assert.ok(compareSculpture(actual, target, {glaze: half}).layers.glaze < 100);
-  // shapeOnly 的老口径不变：classes 传空数组时 paint 回落到形制分。
-  const shapeOnly = compareSculpture(actual, target, {classes: []});
-  assert.equal(shapeOnly.paint, shapeOnly.shape);
-  assert.equal(shapeOnly.score, 100);
+  // v1.2.5 取消「只看形制」的免评口径：缺彩绘不仅釉下彩细分归零，形制也会跟着掉（纹样也是轮廓的一部分）。
+  const bald = compareSculpture(actual.map(v => (v === cobalt ? 0 : v)), target, {glaze: glazeMask});
+  assert.equal(bald.layers.underglaze, 0, '釉下彩一点没画');
+  assert.ok(bald.shape < perfect.shape, '纹样没了，形制分也会掉');
+  assert.ok(bald.score < perfect.score);
+  assert.equal(bald.passed, false, '缺彩绘交不了差');
 });
 
 // v1.2.4：施釉台已并入窑炉，入窑自动整器满釉，dip 的 Lv1/Lv2 档位不再进入游戏，

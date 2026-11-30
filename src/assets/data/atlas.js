@@ -6,10 +6,10 @@ export const ATLAS = {
     {
       id: 'yingqing-name', scene: 0, level: 1, hero: 0,
       pattern: {zh: '六方缠枝莲', en: 'Lotus scroll across six facets'},
-      term: {zh: '影青（青白瓷）', en: 'Qingbai (bluish-white ware)'},
+      term: {zh: '六方', en: 'Six-faceted form (liufang)'},
       termText: {
-        zh: '釉薄而透，刻花处积釉显青、无花处偏白，所以叫「影青」——青色是影子，不是颜料。',
-        en: 'A thin translucent glaze pools in carved lines and reads blue-green there, white elsewhere: the colour is a shadow, not a pigment.'
+        zh: '六方瓶的六个面是平的，缠枝不能一口气绕一圈：一面一组，藤到棱上换向。一支颜色也够——棱把六个面分得清。',
+        en: 'Six flat faces: a vine scroll cannot run round in one breath, so it goes face by face, turning direction at every arris. One colour is enough — the edges keep the six groups apart.'
       },
       artifacts: [
         {
@@ -38,8 +38,8 @@ export const ATLAS = {
       pattern: {zh: '卷草回纹', en: 'Scroll and key-fret bands'},
       term: {zh: '缠枝纹', en: 'Scrolling vine (chanzhi)'},
       termText: {
-        zh: '一根藤蔓连续回环，莲花、叶子挂在上面，找不到起点和终点——这叫「缠枝」，元青花最爱用它铺满器身。',
-        en: 'One vine loops back on itself forever, lotuses and leaves hanging from it with no visible start or end: the "chanzhi" scroll that Yuan blue-and-white used to carpet a whole body.'
+        zh: '缠枝的藤一笔到底，叶挂在藤上不回笔；卷草是它的放松版，只留卷叶不挂花。釉下青花吃进坯里，补一笔就看得出来。',
+        en: 'One vine, drawn in a single pass, leaves hung on it without lifting the brush; the grass scroll is its looser cousin — curl and leaf, no blossom. Cobalt sinks into the raw body, so a mended line always shows.'
       },
       artifacts: [
         {
@@ -66,10 +66,10 @@ export const ATLAS = {
     {
       id: 'egg-kiln', scene: 0, level: 3, hero: 1,
       pattern: {zh: '留白缠枝梅', en: 'Reserved plum scroll'},
-      term: {zh: '火照', en: 'Fire-test shard (huozhao)'},
+      term: {zh: '留白', en: 'Reserved white (liubai)'},
       termText: {
-        zh: '把一片带釉的薄瓷片从看火孔伸进窑里，看它烧到什么程度就知道整窑的火候——这片瓷片叫「火照」，是窑工的眼睛。',
-        en: 'A thin glazed shard pushed in through the peep hole shows how far the whole kiln has come: the huozhao, the kiln worker\'s eye.'
+        zh: '梅花不画，留出坯的白，藤绕着花走——这叫留白。青花里没有白颜料，白就是胎，下笔前得先想好哪里不画。',
+        en: 'The plum blossoms are never painted: they are the white of the body, and the vine is drawn around them. Cobalt has no white — white is bare clay, so you decide what to leave out before the brush lands.'
       },
       artifacts: [
         {
@@ -98,8 +98,8 @@ export const ATLAS = {
       pattern: {zh: '窑变釉痕', en: 'Flambé streaks'},
       term: {zh: '苏麻离青', en: 'Sumali cobalt'},
       termText: {
-        zh: '元明青花用的进口钴料，含铁高、含锰低，烧成后颜色浓艳，沉在釉下的浓处结成黑斑——这是鉴定真品的一条线索。',
-        en: 'An imported cobalt of high iron and low manganese used in Yuan-Ming blue-and-white: vivid blue that settles into dark speckles where it pools, one of the fingerprints of genuine ware.'
+        zh: '元明青花用的进口钴料，铁多锰少，料厚处烧成后沉出黑斑。你画的那道流痕，深色边缘就是这么来的。',
+        en: 'The imported cobalt of Yuan and Ming blue-and-white: high iron, low manganese, and where the pigment lies thick it fires into dark speckles. The shadowed edge of your streak is exactly that.'
       },
       artifacts: [
         {
@@ -126,10 +126,10 @@ export const ATLAS = {
     {
       id: 'linglong', scene: 1, level: 2, hero: 0,
       pattern: {zh: '天青满釉', en: 'Sky-blue mantle'},
-      term: {zh: '玲珑瓷', en: 'Linglong ware'},
+      term: {zh: '单色釉', en: 'Monochrome glaze (danse you)'},
       termText: {
-        zh: '在坯体上镂出一粒粒小孔，再用透明釉把孔填满，烧成后孔是透光不透水的「米通」——这就是玲珑。',
-        en: 'Pierce the body with rice-grain holes, fill them with clear glaze, and after firing the holes pass light but not water: the "rice-grain" translucency of linglong.'
+        zh: '整器只有一个颜色，主次不能靠换色，只能靠线：线密处重，线疏处轻。你画的这一遍单色，其实是在画明暗。',
+        en: 'One colour for the whole piece: no second tone to part motif from ground, only line. Crowd the lines and the passage gains weight; thin them and it lightens. A monochrome order is painting in light and shade.'
       },
       artifacts: [
         {
@@ -156,10 +156,10 @@ export const ATLAS = {
     {
       id: 'form-lineage', scene: 1, level: 3, hero: 1,
       pattern: {zh: '瓜棱棱线', en: 'Melon-rib flutes'},
-      term: {zh: '器形谱系', en: 'Sequence of forms'},
+      term: {zh: '瓜棱', en: 'Melon ribs (gualeng)'},
       termText: {
-        zh: '碗、盘、罐、梅瓶、玉壶春，每一种器形都有连续的演化线：口沿变薄、腹部变鼓、底足变高，改动都很小，连起来才看得出时代。',
-        en: 'Bowl, dish, jar, meiping, yuhuchun: each form has a continuous line of change — a thinner rim, a fuller belly, a taller foot. Individually tiny, together they date a piece.'
+        zh: '瓜棱是胎上压出的一圈竖棱，本来靠光就看得见；沿棱再描一道，棱的起止才交代清楚。线歪一分，棱也跟着歪。',
+        en: 'Melon ribs are pressed into the body, not painted — the form already catches the light. A line traced along each rib tells you where it begins and ends, and a line a hair off makes the rib itself look crooked.'
       },
       artifacts: [
         {
@@ -188,8 +188,8 @@ export const ATLAS = {
       pattern: {zh: '锥花提梁', en: 'Carved handles and windows'},
       term: {zh: '官样', en: 'Official design (guanyang)'},
       termText: {
-        zh: '御器厂把要烧的纹样画成样稿下发，窑场照稿烧造，不许改动——样稿叫「官样」，是明代御窑的质量标准。',
-        en: 'The imperial factory issued painted designs to the kilns, which had to follow them exactly: the guanyang, the Ming imperial standard.'
+        zh: '御器厂把纹样定稿下发，窑场照描，不许添改——稿子叫官样。考的不是发挥，是手稳：同一朵花十遍，十遍一个样。',
+        en: 'The imperial factory fixed each design and sent it down; the kilns copied it and added nothing. That sheet was the guanyang. It tested not invention but a steady hand: the same flower ten times, ten times the same.'
       },
       artifacts: [
         {
@@ -216,10 +216,10 @@ export const ATLAS = {
     {
       id: 'sacrificial-red', scene: 2, level: 2, hero: 0,
       pattern: {zh: '羽翼分区', en: 'Wing colour zones'},
-      term: {zh: '铜红釉', en: 'Copper-red glaze'},
+      term: {zh: '铜红釉', en: 'Copper-red glaze (tonghongyou)'},
       termText: {
-        zh: '铜在还原焰里烧成红色，全靠火候：温度低了发黑，高了飞掉变白，气氛稍有变化就从红变成青——所以有「千窑一宝」的说法。',
-        en: 'Copper fires red only in reduction and only in a narrow window: too cool and it goes black, too hot and it volatilises to white, a change of atmosphere turns it green. Hence the saying: one treasure in a thousand kilns.'
+        zh: '铜红在还原焰里才红：温度低一点发黑，高一点飞掉变白。红不红由火定，齐不齐由你定——区块边界，下笔就得定死。',
+        en: 'Copper reds only in reduction: a little cooler and it goes black, a little hotter and it burns away white. The fire decides the red; you decide the edge — so fix the boundary before the brush lands.'
       },
       artifacts: [
         {
@@ -246,10 +246,10 @@ export const ATLAS = {
     {
       id: 'buried-rejects', scene: 2, level: 3, hero: 1,
       pattern: {zh: '石榴花口', en: 'Pomegranate foliate dish'},
-      term: {zh: '落选品', en: 'Rejected ware'},
+      term: {zh: '落选品', en: 'Rejected ware (luoxuanpin)'},
       termText: {
-        zh: '御窑挑剩的器物不能卖、不能用，只能打碎埋掉，坑里一层层碎片就这样留到今天，成了断代的依据。',
-        en: 'Imperial leftovers could not be sold or used, only smashed and buried; their layers survive as the basis for dating Ming porcelain.'
+        zh: '御窑的器物有瑕疵就不能进宫，也不能卖，只能打碎埋掉。一道画歪的线就够落选，碎片层反成了断代的证据。',
+        en: 'Imperial ware with a flaw could not enter the palace or be sold: it was smashed and buried. One wavering line was enough to reject a piece, and those shard layers are now the firmest evidence for dating.'
       },
       artifacts: [
         {
@@ -276,10 +276,10 @@ export const ATLAS = {
     {
       id: 'universe-factory', scene: 3, level: 1, hero: 1,
       pattern: {zh: '釉上扑蝶', en: 'Overglaze butterflies'},
-      term: {zh: '厂瓷', en: 'State-factory porcelain'},
+      term: {zh: '釉上彩', en: 'Overglaze enamel (youshangcai)'},
       termText: {
-        zh: '二十世纪五十年代起，景德镇把分散的作坊并成国营瓷厂，用成型机、隧道窑和贴花纸生产日用瓷——这一批被叫作「厂瓷」。',
-        en: 'From the 1950s Jingdezhen merged scattered workshops into state factories using forming machines, tunnel kilns and decal paper for domestic ware: the "factory porcelain" of the period.'
+        zh: '先烧成白瓷，再在釉面上画，回炉低温复烧定色——这就是釉上彩。颜色浮在釉上，侧光看略有凸起，摸得出笔。',
+        en: 'Fire the white body first, then paint on the glaze, then fire again at a lower heat to fix it: that is overglaze enamel. The colour sits proud — tilt it to the light and you can feel the brushstroke.'
       },
       artifacts: [
         {
@@ -306,10 +306,10 @@ export const ATLAS = {
     {
       id: 'zhushan-eight', scene: 3, level: 2, hero: 0,
       pattern: {zh: '月竹', en: 'Moon and bamboo'},
-      term: {zh: '粉彩', en: 'Famille rose (fencai)'},
+      term: {zh: '分水', en: 'Graded cobalt washes (fenshui)'},
       termText: {
-        zh: '在釉上彩料里调入玻璃白，颜色变得不透明、可以层层叠染，画出来的花鸟像水彩——这是清代才有的「粉彩」。',
-        en: 'Mixing opaque white into overglaze pigments lets colour be laid in layers like watercolour: famille rose, a Qing invention.'
+        zh: '青花靠水把料分成五档浓淡，叫分水：一笔水料铺开，干后是一层薄蓝。月竹的夜，是分水一层层罩出来的。',
+        en: 'Cobalt is graded with water into five tones — the fenshui palette — then floated on as a wash that dries to a thin veil of blue. The night behind the moon and bamboo is not painted; it is layered wash by wash.'
       },
       artifacts: [
         {
@@ -338,8 +338,8 @@ export const ATLAS = {
       pattern: {zh: '花口白月', en: 'Foliate rim, white moon'},
       term: {zh: '手绘 / 贴花', en: 'Hand-painting vs transfer'},
       termText: {
-        zh: '同样的纹样，一种靠笔一支一支画出来，一种靠贴花纸转印——工艺的分野不在图案，而在「有没有留下手的痕迹」。',
-        en: 'Same motif, two routes: brush by brush, or printed film pressed on. The difference is not the pattern but whether the hand left a trace.'
+        zh: '同一张稿子，手绘一笔一笔画，贴花把印好的膜贴上去。图案一样，凑近看差别在线上：有没有人的轻重。',
+        en: 'Same drawing, two routes: brushstroke by brushstroke, or a printed film pressed on. The pattern is identical; up close the difference is on the line — whether a hand left its weight there.'
       },
       artifacts: [
         {

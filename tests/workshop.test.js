@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {SculptureChallenge,SIZE,PRESETS,createTarget,makeBlank,suppliedClay,applyBrush,pushClay,compareSculpture,glazedPixels} from '../src/sculpture.js';
-// 单色釉单没有彩绘工序（上色台会被准入挡掉）：涉及上色的用例换到釉下彩单上。
+// v1.2.5 起单色釉单也要先上色再进窑：需要釉下彩纹样的用例换到釉下彩单上。
 const underglaze=c=>{c.scene=1;c.piece=null;c.newPiece();};
 // 进窑前必须施釉：整器浸釉一次挂满。
 const glaze=c=>{assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();};
@@ -39,12 +39,16 @@ test('80% passes, just below 80% fails without rounding up',()=>{
  assert.equal(compareSculpture(actual,precise).passed,true);actual[4000]=2;assert.equal(compareSculpture(actual,precise).passed,false);assert.equal(compareSculpture(actual,precise).score,79.9);
 });
 test('a failed submission restarts the same level and requires a new clump',()=>{
- const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();glaze(c);const submitted=glazedPixels(c.piece.pixels,c.piece.glaze);c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,false);assert.deepEqual(r.pixels,submitted);assert.equal(c.level,0);assert.equal(c.attempt,2);assert.equal(c.hasClay,false);assert.equal(c.money,0);assert.deepEqual(c.piece.pixels,suppliedClay(c.target,1));c.collectClay();assert.equal(c.hasClay,true);
+ const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();
+ // v1.2.5：单色釉单也要上色才进得了窑；这里把器形毁掉只留纹样，分数远低于 60，烧成了也不给钱。
+ c.piece.pixels=c.target.map(v=>v>1?v:0);glaze(c);const submitted=glazedPixels(c.piece.pixels,c.piece.glaze);c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,false);assert.deepEqual(r.pixels,submitted);assert.equal(c.level,0);assert.equal(c.attempt,2);assert.equal(c.hasClay,false);assert.equal(c.money,0);assert.deepEqual(c.piece.pixels,suppliedClay(c.target,1));c.collectClay();assert.equal(c.hasClay,true);
 });
 test('three passes unlock the decal shop, not the end of the journey',()=>{
  const c=new SculptureChallenge({tutorial:false});for(let i=0;i<3;i++){assert.equal(c.level,i);c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.piece.pixels=c.target.slice();glaze(c);c.fire();c.tick(60);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.score,100);assert.equal(r.earned,180);assert.equal(c.delivered,i+1);}
  assert.equal(c.completed,false);assert.equal(c.phase,'ready');assert.equal(c.money,540);assert.equal(c.submit().earned,0);assert.equal(c.hasClay,false);assert.equal(c.collectClay(),false);
 });
 test('firing adds no similarity and saved work retains the actual cuts and glaze',()=>{
- const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.startStation('glaze');c.beginStroke();c.stroke(40,40,60,60,6,'glaze',2);c.finishStroke();c.dipGlaze();c.endStation();const before=compareSculpture(c.piece.pixels,c.target);c.fire();c.tick(60);assert.equal(c.fired,true);assert.deepEqual(compareSculpture(c.piece.pixels,c.target),before);const saved=SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));assert.equal(saved.hasClay,true);assert.deepEqual(saved.piece.pixels,c.piece.pixels);assert.equal(saved.activeStation,null);assert.equal(SculptureChallenge.restore({version:2}).hasClay,false);
+ const c=new SculptureChallenge({tutorial:false});c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.startStation('glaze');c.beginStroke();c.stroke(40,40,60,60,6,'glaze',2);c.finishStroke();c.dipGlaze();c.endStation();
+ // v1.2.5：单色釉单要先画纹样才入得了窑；形制仍是手推的，纹样直接按目标补上。
+ for(let i=0;i<c.target.length;i++)if(c.target[i]>1)c.piece.pixels[i]=c.target[i];const before=compareSculpture(c.piece.pixels,c.target);c.fire();c.tick(60);assert.equal(c.fired,true);assert.deepEqual(compareSculpture(c.piece.pixels,c.target),before);const saved=SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));assert.equal(saved.hasClay,true);assert.deepEqual(saved.piece.pixels,c.piece.pixels);assert.equal(saved.activeStation,null);assert.equal(SculptureChallenge.restore({version:2}).hasClay,false);
 });

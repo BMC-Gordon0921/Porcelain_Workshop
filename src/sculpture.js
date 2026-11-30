@@ -1,4 +1,4 @@
-﻿// A small, deterministic relief canvas: 0 is empty, 1–5 are actual clay/paint colors.
+// A small, deterministic relief canvas: 0 is empty, 1–5 are actual clay/paint colors.
 export const SIZE = 112;
 import {SCENES, ORDERS_PER_SCENE, rewardForScore} from './campaign.js';
 import {freshTutorial,completedTutorial,tutorialInfo,nextTutorialStep,tutorialAllows} from './tutorial.js';
@@ -264,15 +264,14 @@ export function applyBrush(pixels,x0,y0,x1,y1,radius,tool,color=2,gate=null){
  }
  return changed;
 }
-// options.classes：只评这些材料类别（空数组 = 不评彩绘，权重全部落到形制上，单色釉单用）。
+// options.glaze：釉层掩模，只用来算结算卡里的「釉层」读数，不参与总分（1.2.5 起釉层是隐形后台）。
 export function compareSculpture(actual,target,options={}){
  let intersection=0,union=0,missing=0,excess=0;
  const expected=new Uint32Array(PALETTE.length),predicted=new Uint32Array(PALETTE.length),correct=new Uint32Array(PALETTE.length);
  for(let i=0;i<target.length;i++){const a=actual[i]||0,b=target[i];if(a||b)union++;if(a&&b)intersection++;if(a&&!b)excess++;if(b&&!a)missing++;if(b)expected[b]++;if(a)predicted[a]++;if(a===b&&b)correct[b]++;}
  const shape=union?intersection/union*100:0;
- const only=Array.isArray(options.classes)?new Set(options.classes):null;
- let paint=0,classes=0;for(let c=1;c<PALETTE.length;c++){if(only&&!only.has(c))continue;if(expected[c]||predicted[c]){paint+=(2*correct[c]/(expected[c]+predicted[c]))*100;classes++;}}
- paint=classes?paint/classes:only?shape:0;
+ let paint=0,classes=0;for(let c=1;c<PALETTE.length;c++){if(expected[c]||predicted[c]){paint+=(2*correct[c]/(expected[c]+predicted[c]))*100;classes++;}}
+ paint=classes?paint/classes:0;
  const raw=shape*.65+paint*.35;
  // Floor the displayed tenth so a failing 79.99 cannot look like a passing 80.
  const round=value=>Math.floor(value*10+1e-8)/10;
@@ -282,7 +281,6 @@ export function compareSculpture(actual,target,options={}){
  for(const step of ['underglaze','onglaze']){
   let sum=0,count=0;
   for(let c=1;c<PALETTE.length;c++){
-   if(only&&!only.has(c))continue;
    if(materialStep(c)!==step)continue;
    if(!expected[c]&&!predicted[c])continue;
    sum+=(2*correct[c]/(expected[c]+predicted[c]))*100;count++;
@@ -499,8 +497,6 @@ export class SculptureChallenge {
   if(!this.hasClay)return deny('请先到取泥台领取瓷泥。','clay');
   // v1.2.4 施釉并进窑炉：不再有施釉台，入窑时自动按本单釉料整器满釉。
   if(['wheel','carve','paint'].includes(id)){
-   // 单色釉单没有彩绘工序：上色台直接指去窑炉，别让玩家在空色板上找颜色。
-   if(id==='paint'&&this.craft==='monochrome')return deny('这一单是单色釉，不用上彩；直接去窑炉烧成。','kiln');
    // 釉上彩单的彩绘工序排在第一次烧成之后：烧成前先入窑，别让玩家在生坯上画釉上彩。
    if(id==='paint'&&this.refireRequired&&!this.kilnResult)return deny('这一单是釉上彩：先入窑烧成，再在瓷器上画。','kiln');
    const lock=this.stationLock(id);
@@ -595,7 +591,7 @@ export class SculptureChallenge {
  get preFireSteps(){return this.steps.filter(step=>step!=='onglaze');}
  get pendingPreFire(){return this.preFireSteps.find(step=>!this.stepDone(step))||null;}
  get preFireReady(){return !this.pendingPreFire;}
- // 旧名字保留：所有 pre-fire 的彩绘工序都画好了（单色釉单没有彩绘工序，恒为真）。
+ // 旧名字保留：入窑前的彩绘工序都画好了（1.2.5 起单色釉单也要画一遍，四类单都不再恒真）。
  get hasPaint(){return this.preFireSteps.filter(step=>step==='underglaze'||step==='onglaze').every(step=>this.stepDone(step));}
  get stageIndex(){return this.kilnResult?3:this.hasPaint?2:this.hasShape?1:0;}
  get orders(){return this.phase==='levels'?patternsOfScene(this.scene).filter(p=>p.level>this.level).map((p,i)=>({id:this.scene*ORDERS_PER_SCENE+this.level+i+1,design:p.id})):this.phase==='practice'?[{id:SCENES.length*ORDERS_PER_SCENE+this.submissions+1,design:this.preset.id}]:[];}
@@ -738,7 +734,8 @@ export class SculptureChallenge {
   this.kiln={pace:'normal',design:this.preset.id,revision:this.piece.revision,pixels:this.piece.pixels.slice(),duration:FIRE_DURATION,remaining:FIRE_DURATION,heat:FIRE_START_HEAT,center:.6,stoking:false,seed,bands:fireBand(level,1),seconds:{perfect:0,good:0,fair:0},upgradeBonus:(level-1)*.1,second:true,craftRefire:true,glaze:null,zone:'middle',previous:this.kilnResult};
   return true;
  }
- kilnProgress(){if(this.kilnResult)return this.kilnResult.progress;const k=this.kiln;return k?k.heat:0;}
+ // 运行中的这一窑优先：复烧时 kilnResult 还留着首烧的旧值，先看 kiln 才不会有卡死的指针。
+ kilnProgress(){const k=this.kiln;return k?k.heat:this.kilnResult?this.kilnResult.progress:0;}
  setStoking(value){const k=this.kiln;if(!k)return false;k.stoking=!!value;return k.stoking;}
  tick(dt){
   if(!this.kiln||!Number.isFinite(dt)||dt<=0)return;
@@ -760,6 +757,7 @@ export class SculptureChallenge {
   const firings=(k.previous?.firings||0)+1;
   // 复烧过的作品挂 refired=true：交付台据此放行，上色台据此锁上（釉面已定型）。
   const refired=!!k.craftRefire||!!k.previous?.refired;
+  // progress 存的是收窑时的末态窑温（烧完通常落回 0），不是 0–1 进度；要进度读 kilnProgress()。
   this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgradeBonus).toFixed(2)),duration:k.duration,seconds,ratio:Number(ratio.toFixed(3)),progress:k.heat,center:k.center,zones:{...k.bands},seed:k.seed,firings,refired,variant:k.second&&!k.craftRefire?this.rollKilnVariant({ratio,seed:k.seed,glaze:k.glaze,zone:k.zone,previous:k.previous}):null};
   this.kiln=null;this.fired=true;this.piece.stage='fired';this._fireDrift=null;this.advanceTutorial('kiln');
  }
@@ -780,9 +778,8 @@ export class SculptureChallenge {
   this.finishStroke();if(!this.canSubmit)return {valid:false,passed:false,earned:0,reason:'firing-required'};
   this.advanceTutorial('serve');
   const practice=this.phase==='practice';
-  // 单色釉单不评彩绘：paint 权重整个落到形制上（compareSculpture 的 classes 过滤）。
-  const shapeOnly=this.craft==='monochrome';
-  const result={valid:true,...compareSculpture(this.piece.pixels,this.target,{...(shapeOnly?{classes:[]}:{}),glaze:this.piece.glaze}),shapeOnly,scene:this.scene,practice,level:this.level+1,attempt:this.attempt,design:this.preset.id,pixels:glazedPixels(this.piece.pixels,this.piece.glaze),target:this.target.slice()};
+  // v1.2.5 起单色釉单也要上色，彩绘照常计分（不再有「只看形制」的免评口径）。
+  const result={valid:true,...compareSculpture(this.piece.pixels,this.target,{glaze:this.piece.glaze}),scene:this.scene,practice,level:this.level+1,attempt:this.attempt,design:this.preset.id,pixels:glazedPixels(this.piece.pixels,this.piece.glaze),target:this.target.slice()};
   const grade=KILN_GRADES[this.kilnResult.grade];
   result.kiln={...this.kilnResult,label:grade.label,multiplier:this.kilnResult.multiplier??grade.multiplier};
   result.baseEarned=rewardForScore(result.score);result.serveMultiplier=1+(this.stationLevel('serve')-1)*.1;

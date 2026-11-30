@@ -1,5 +1,5 @@
-// 教练卡：内容必须覆盖真实教学六步，且每一步都能落到具体面板与控件（不依赖浏览器）。
-// v1.2.4 起施釉并入窑炉，glaze 步与施釉台一起删掉，工序是 取泥→塑形→雕刻→窑炉→交付。
+// 教练卡：内容必须覆盖真实教学七步，且每一步都能落到具体面板与控件（不依赖浏览器）。
+// v1.2.4 起施釉并入窑炉（glaze 步与施釉台一起删掉）；v1.2.5 起单色釉单也要上色，工序是 取泥→塑形→雕刻→上色→窑炉→交付。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {COACH_STEPS, COACH_PANEL, COACH_FOCUS, COACH_PLACE, COACH_GOAL, COACH_GOAL_TOUCH, coachStep, coachEnabled, panelStep} from '../src/coach.js';
@@ -7,7 +7,7 @@ import {TUTORIAL_STEPS} from '../src/tutorial.js';
 
 test('教练卡步骤与教学状态机一一对应', () => {
   assert.deepEqual(COACH_STEPS.map((s) => s.id), TUTORIAL_STEPS.map((s) => s.id));
-  assert.deepEqual(COACH_STEPS.map((s) => s.id), ['move', 'clay', 'wheel', 'carve', 'kiln', 'serve']);
+  assert.deepEqual(COACH_STEPS.map((s) => s.id), ['move', 'clay', 'wheel', 'carve', 'paint', 'kiln', 'serve']);
   COACH_STEPS.forEach((s, i) => {
     assert.equal(s.index, i);
     assert.equal(s.total, COACH_STEPS.length);
