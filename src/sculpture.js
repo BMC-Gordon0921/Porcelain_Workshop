@@ -96,7 +96,9 @@ export function strokePixel(strokes,x,y){
 export function targetPixel(id,x,y,paint=paintMaterialFor(id,PATTERN_BY_ID[id]?.scene??0)){
  let shape=false,color=1;
  const pattern=PATTERN_BY_ID[id];
- if(pattern){const v=strokePixel(pattern.strokes,x,y);return v===2?paint:v;}
+ // 1.2.13 起一单只有一支彩料：纹样里若写了别的彩料色号，一律并到本单主色，
+ // 否则界面上只给了一支颜色，玩家无论怎么画都过不了「上色」这道闸。
+ if(pattern){const v=strokePixel(pattern.strokes,x,y);return v===2||materialStep(v)==='underglaze'?paint:v;}
  if(id==='band-pot'){
   const r=y<31?14:y<53?14+15*Math.sin((y-31)/22*Math.PI/2):29*Math.sqrt(Math.max(0,1-((y-53)/43)**2));
   shape=y>=19&&y<=84&&Math.abs(x-50)<=r;if(y>=54&&y<=66)color=2;
@@ -602,9 +604,11 @@ export class SculptureChallenge {
   // 体验课没有登记工艺，主色其实是本站釉色，归到本单唯一那道彩绘工序。
   if(step!==paintStep)return false;
   const palette=this.stepColors(step),p=this.piece.pixels;
-  let expected=0,hit=0,own=0;
-  for(let i=0;i<p.length;i++){const t=this.target[i];if(palette.has(t)){expected++;if(p[i]===t)hit++;}if(palette.has(p[i]))own++;}
-  return own>0&&(expected?hit/expected>=PAINT_RECALL:true);
+  let expected=0,hit=0;
+  // 这道闸只问「纹样位置有没有上色」，配色好坏交给评分（35% 那一项）。写成按色号精确相等，
+  // 一旦界面给的颜色和目标色号对不上，玩家画满也过不去 —— 1.2.12 的死锁就是这么来的。
+  for(let i=0;i<p.length;i++){const t=this.target[i];if(palette.has(t)){expected++;if(p[i]>1)hit++;}}
+  return expected?hit/expected>=PAINT_RECALL:p.some(v=>v>1);
  }
  // 一道彩绘工序认哪些颜色：看目标里属于该工序的材料（釉上彩可能是朱红+翠绿两支）。
  // 目标里一支也没有（体验课/旧档）就退回本单主色，别把门槛变成「画什么都不算」。

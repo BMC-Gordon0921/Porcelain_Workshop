@@ -3,9 +3,10 @@
 // 按工序派生的下一站、单色釉也要上色（v1.2.5）、釉层的存读与撤销。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge, SIZE, compareSculpture, packMask, unpackMask} from '../src/sculpture.js';
+import {SculptureChallenge, SIZE, compareSculpture, createTarget, packMask, unpackMask} from '../src/sculpture.js';
 import {craftOf, stepsOf} from '../src/assets/data/orders.js';
-import {materialIndexOf} from '../src/assets/data/materials.js';
+import {materialIndexOf, materialStep} from '../src/assets/data/materials.js';
+import {patternsOfScene} from '../src/assets/data/patterns.js';
 
 // 换到指定的一单：constructor 只接 {tutorial}，其余靠 scene/level 定位。
 const challenge = (scene = 0, level = 0) => {
@@ -158,22 +159,22 @@ test('撤销能回退釉层，坏的掩模只回落成全 0', () => {
   assert.equal(unpackMask(undefined, SIZE * SIZE).some((v) => v > 0), false);
 });
 
-test('釉上彩单：双彩归釉下彩一道工序，画完一次烧成即可交付', () => {
+test('釉上彩单：一支彩料画一遍，烧一次即可交付', () => {
   const c = challenge(3, 0);
   assert.equal(c.craft, 'onglaze');
   assert.deepEqual(c.steps, ['shape', 'underglaze']);
-  // v1.2.6：朱红/翠绿改登记为釉下彩材料，双彩仍在，只是同一次画完；主色笔刷与釉下彩单一样是钴料。
-  assert.deepEqual([...c.stepColors('underglaze')].sort(), [7, 8], '朱砂/翠绿归到釉下彩这一道工序');
+  // 1.2.13：界面只给一支笔，目标就收敛成一支色（纹样里写的朱砂/翠绿并到本单主色）。
+  assert.deepEqual([...c.stepColors('underglaze')], [materialIndexOf('ug-cobalt')], '目标只有本单主色');
   assert.equal(c.paintMaterial, materialIndexOf('ug-cobalt'));
   shaped(c);
-  assert.equal(c.preFireReady, false, '窑前要把双彩画完');
-  assert.equal(c.fire(), false, '没画双彩不能入窑');
+  assert.equal(c.preFireReady, false, '窑前要把纹样画完');
+  assert.equal(c.fire(), false, '没画不能入窑');
   assert.equal(c.kilnAction.kind, 'blocked');
   assert.equal(c.kilnAction.reason, '请先到上色台完成上色。');
   assert.equal(c.nextStation(), 'paint');
   assert.equal(c.stationAccess('kiln').allowed, false);
   assert.equal(c.stationAccess('kiln').next, 'paint');
-  // 双彩一次画完，然后一次烧成就能交付。
+  // 用界面给的那支颜色画满纹样，一次烧成就能交付。
   c.piece.pixels = c.target.slice();
   assert.equal(c.preFireReady, true);
   assert.equal(c.kilnAction.kind, 'fire');
@@ -185,7 +186,7 @@ test('釉上彩单：双彩归釉下彩一道工序，画完一次烧成即可�
   assert.equal(c.canRefire(), true, '多余的第二次入窑只走窑变');
   const result = c.submit();
   assert.equal(result.valid, true);
-  assert.equal(result.layers.underglaze, 100, '双彩算在釉下彩这一层');
+  assert.equal(result.layers.underglaze, 100, '彩绘算在釉下彩这一层');
   assert.equal(result.layers.onglaze, null, 'v1.2.6 起没有独立的釉上彩层');
 });
 
@@ -209,4 +210,26 @@ test('旧档里「已烧成但没画过」的作品不会死锁：交付台照�
   assert.equal(back.canSubmit, true);
   assert.equal(back.kilnAction.kind, 'done');
   assert.ok(back.submit(), '这条存档能交出去，不再卡住');
+});
+
+test('上色这道闸只看「纹样位置有没有上色」，色号对不上也算画过', () => {
+  // 1.2.12 的死锁：界面只发一支笔，目标里却是别的色号，按色号精确比对时怎么画都过不去。
+  const c = challenge(3, 0);
+  shaped(c);
+  const t = c.target, px = c.piece.pixels;
+  const other = materialIndexOf('og-red');
+  for (let i = 0; i < px.length; i++) if (t[i] > 1) px[i] = other;
+  assert.equal(c.stepDone('underglaze'), true, '换成别的彩料画满，上色步照样算完成');
+  assert.equal(c.preFireReady, true);
+});
+
+test('每单都只有一支彩料：目标里不出现第二种彩料色号', () => {
+  for (let scene = 0; scene < 4; scene++) {
+    for (const p of patternsOfScene(scene)) {
+      const target = createTarget(p.id, p.scene ?? scene);
+      const paints = new Set();
+      for (const v of target) if (materialStep(v) === 'underglaze') paints.add(v);
+      assert.equal(paints.size, 1, `${p.id} 的目标只该有一支彩料，实际 ${[...paints].join('/')}`);
+    }
+  }
 });

@@ -37,7 +37,7 @@ test('a dearer sign tier costs more and carries a bigger offline multiplier',()=
 });
 test('only applying the purchased sign creates a bowl; scene changes require it',()=>{
  const c=new SculptureChallenge({tutorial:false});assert.equal(c.applyDecal(),false);assert.equal(c.nextScene(),false);passThree(c);const before=c.money;assert.equal(c.applyDecal(),false);
- c.buyDecal();assert.equal(c.collection.length,0);assert.equal(c.nextScene(),false);assert.equal(c.applyDecal(),true);assert.equal(c.applyDecal(),false);assert.equal(c.collection.length,1);assert.equal(c.collection[0].product,'青花瓷碗');assert.equal(c.phase,'crafted');
+ c.buyDecal();assert.equal(c.collection.length,0);assert.equal(c.nextScene(),false);assert.equal(c.applyDecal(),true);assert.equal(c.applyDecal(),false);assert.equal(c.collection.length,1);assert.equal(c.collection[0].product,'青花瓷');assert.equal(c.phase,'crafted');
  assert.equal(c.nextScene(),true);assert.equal(c.scene,1);assert.equal(c.level,0);assert.equal(c.phase,'levels');assert.equal(c.scenePassed,0);assert.equal(c.money,before-V12.signTiers[0].price);assert.equal(c.nextScene(),false);assert.equal(c.hasClay,false);
 });
 test('all four scenes complete in reference order after 12 passes, four purchases and applications',()=>{

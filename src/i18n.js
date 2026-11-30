@@ -150,19 +150,19 @@ const EN = {
 
   // ——— campaign data ———
   '青花缠枝纹': 'Blue-and-white vine',
-  '青花瓷碗': 'Blue-and-white bowl',
+  '青花瓷': 'Blue-and-white porcelain',
   '钴蓝花朵、舒展的藤蔓与双线边饰，取自第一张青花瓶。':
     'Cobalt flowers, unfurling vines and double-line borders, after the first blue-and-white vase.',
   '玲珑白瓷纹': 'Linglong white porcelain',
-  '玲珑白瓷碗': 'Linglong white bowl',
+  '玲珑白瓷': 'Linglong white porcelain',
   '以第二张白瓷杯为灵感，米粒状花瓣在淡青白釉上透出柔光。':
     'After the second white cup: rice-grain petals glow softly through a pale celadon glaze.',
   '红金窑变纹': 'Copper-red flambé',
-  '红金窑变碗': 'Copper-red flambé bowl',
+  '红金窑变': 'Copper-red flambé',
   '第三张窑变瓶的金黄、朱红和深紫，化作向下流淌的釉色。':
     'Gold, vermilion and deep purple from the third flambé vase, flowing down as glaze.',
   '粉彩花瓣纹': 'Famille-rose petals',
-  '粉彩花瓣碗': 'Famille-rose petal bowl',
+  '粉彩花瓣': 'Famille-rose petals',
   '第四张花形瓷器的粉色花瓣、纤细脉络与嫩绿花萼，环绕碗身。':
     'Pink petals, fine veins and pale green calyxes from the fourth flower-shaped vessel wrap the bowl.',
 
