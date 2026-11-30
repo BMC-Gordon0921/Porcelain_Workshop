@@ -35,19 +35,21 @@ test('tutorial requires real ordered actions, persists, and undo no longer rewin
  carveStroke(c);assert.equal(c.tutorial.step,'paint');
  c.collectClay();assert.equal(c.tutorial.step,'wheel');assert.deepEqual(c.piece.pixels,suppliedClay(c.target,1));
 });
-test('first valid submission ends teaching even on failure, without completing an order',()=>{
+test('first valid submission ends teaching even on failure, and pays the experience course only',()=>{
  const c=new SculptureChallenge();prepareTutorial(c);assert.equal(c.tutorial.step,'kiln');
  assert.equal(c.submit().valid,false);assert.equal(c.tutorial.status,'active');
  c.fire();c.tick(3);let saved=restore(c);assert.equal(saved.tutorial.step,'kiln');assert.equal(saved.kiln.remaining,c.kiln.remaining);assert.equal(saved.kiln.stoking,false);
  c.tick(9);assert.equal(c.tutorial.step,'serve');saved=restore(c);assert.equal(saved.tutorial.step,'serve');
  const result=saved.submit();assert.equal(result.valid,true);assert.equal(result.passed,false);assert.equal(saved.tutorial.status,'complete');
- assert.equal(saved.scenePassed,0);assert.equal(saved.attempt,2);assert.equal(restore(saved).tutorial.status,'complete');
- assert.equal(saved.collectClay(),true);assert.equal(saved.startStation('carve'),true);
+ // 体验课不占订单：没过也不推进关次，交完就回到可挑订单的状态。
+ assert.equal(saved.scenePassed,0);assert.equal(saved.phase,'levels');assert.equal(saved.level,0);assert.equal(restore(saved).tutorial.status,'complete');
+ assert.equal(saved.collectClay(),true);
 });
-test('a passing tutorial is formal order one and cannot pay twice',()=>{
+test('a passing tutorial counts as the experience course and does not pay twice',()=>{
  const c=new SculptureChallenge();prepareTutorial(c);c.piece.pixels=c.target.slice();c.fire();c.tick(12);
- const result=c.submit();assert.equal(result.passed,true);assert.equal(c.scenePassed,1);assert.equal(c.level,1);assert.equal(c.tutorial.status,'complete');
- const balance=c.money;assert.equal(c.submit().valid,false);assert.equal(c.money,balance);assert.equal(c.orders.length,2);
+ const result=c.submit();assert.equal(result.passed,true);assert.equal(result.practice,true);
+ assert.equal(c.scenePassed,0);assert.equal(c.phase,'levels');assert.equal(c.level,0);assert.equal(c.tutorial.status,'complete');
+ const balance=c.money;assert.equal(c.submit().valid,false);assert.equal(c.money,balance);
 });
 function legacy({scene=0,level=3,phase='levels',hasClay=true,version=7}={}){
  const c=new SculptureChallenge({tutorial:false}),data=c.serialize();

@@ -43,9 +43,9 @@ export function updateQuestRail(state,handlers){
   sig='';
  }
  if(key===sig)return;sig=key;
- const done=p>=4,step=STEPS[p],target=STATIONS.find(s=>s.id===step.id);
+ const done=p>=4,step=STEPS[p],target=done?null:STATIONS.find(s=>s.id===step.id);
  board.innerHTML='<p class="quest-kicker">'+(state.canWork?'现在做这个':'本场景已完成')+'</p>'
-  +'<b class="quest-goal">'+(done?'三单都过了，去贴花收尾':step.label+' · '+step.what)+'</b>'
+  +'<b class="quest-goal">'+(done?'这一件做完了，去交付台收硬币':step.label+' · '+step.what)+'</b>'
   +'<button type="button" class="quest-cta" id="quest-cta">'+(done?'去贴花台':'去'+(CTA[step.id]||target?.name||step.label))+'<span>→</span></button>'
   +'<ol class="quest-steps">'+STEPS.map((s,i)=>'<li class="'+(i<p?'done':i===p?'now':'todo')+'"><span>'+(i<p?'✓':i+1)+'</span>'+s.label+'</li>').join('')+'</ol>';
  board.querySelector('#quest-cta').onclick=()=>{if(done||!state.canWork)H.routeTask();else H.openStation(step.id);};
@@ -83,13 +83,23 @@ export function enrichResult(r){
  }
 }
 
+// v1.2.12：工序条以前只在开面板那一刻画一次，画完上色仍停在「上色」——玩家以为进度卡死。
+// 现在每一步都重算，主循环和每次落笔都能刷新。
+function paintSteps(strip,p){
+ strip.innerHTML=STEPS.map((s,i)=>'<li class="'+(i<p?'done':i===p?'now':'todo')+'">'+(i+1)+'. '+s.label+'</li>').join('');
+}
+export function refreshSteps(state){
+ if(state)S=state;
+ const strip=document.querySelector('.panel-steps');if(!strip)return;
+ paintSteps(strip,Math.min(progress(S),4));
+}
 function enrichPanel(kind,panel){
  if(!S)return;
  if(kind==='editor'){
-  const body=panel.querySelector('#task-body');if(!body||body.querySelector('.panel-steps'))return;
-  const p=progress(S),strip=document.createElement('ol');strip.className='panel-steps';
-  strip.innerHTML=STEPS.map((s,i)=>'<li class="'+(i<p?'done':i===p?'now':'todo')+'">'+(i+1)+'. '+s.label+'</li>').join('');
-  body.prepend(strip);
+  const body=panel.querySelector('#task-body');if(!body)return;
+  let strip=body.querySelector('.panel-steps');
+  if(!strip){strip=document.createElement('ol');strip.className='panel-steps';body.prepend(strip);}
+  paintSteps(strip,Math.min(progress(S),4));
   const more=panel.querySelector('.editor-more');if(more)more.open=true;
  }
  if(kind==='review'){

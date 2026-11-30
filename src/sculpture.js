@@ -365,11 +365,12 @@ function restoreCabinet(value,gallery){
  const list=Array.isArray(value)?value:[];
  return Array.from({length:4},(_,scene)=>{
   const raw=list[scene]&&typeof list[scene]==='object'?list[scene]:null;
-  const maxLevel=Math.min(V12.cabinet.tiers,Math.max(V12.cabinet.baseLevel,signTier(gallery?.[scene])??0));
-  const level=Math.max(V12.cabinet.baseLevel,Math.min(maxLevel,Number.isSafeInteger(raw?.level)?raw.level:V12.cabinet.baseLevel));
-  const open=level*V12.cabinet.slotsPerTier,slots=Array(SLOT_COUNT).fill(null);
+  // v1.2.12：只服从数据表上限，不再按题签档位夹回去 —— 玩家花钱买到的等级不能被读档吃掉。
+  const level=Math.max(V12.cabinet.baseLevel,Math.min(V12.cabinet.tiers,Number.isSafeInteger(raw?.level)?raw.level:V12.cabinet.baseLevel));
+  const slots=Array(SLOT_COUNT).fill(null);
   const seen=new Set();
-  for(let i=0;i<open;i++){
+  // 槽位全量读回：等级万一被调低，摆着的作品也不该消失。
+  for(let i=0;i<SLOT_COUNT;i++){
    const key=raw?.slots?.[i];
    if(typeof key!=='string'||seen.has(key))continue;
    const [s,l]=key.split(':').map(Number);
@@ -413,7 +414,7 @@ export function shapeHit(tool,from,to,options={}){
  return null;
 }
 export class SculptureChallenge {
- constructor({tutorial=true}={}){this.tutorial=tutorial?freshTutorial():completedTutorial();this.scene=0;this.phase='levels';this.level=0;this.attempt=1;this.money=0;this.delivered=0;this.submissions=0;this.results=[];this.collection=[];this.workshopLevels=freshWorkshopLevels();this.shelf=[0,0,0,0];this.clock={lastAt:Date.now()};this.gallery=[0,0,0,0];this.pieces=[];this.repaint=null;this.claimed=[];this.lastRewards=[];this.kiln=null;this.cabinet=Array.from({length:4},()=>({level:V12.cabinet.baseLevel,slots:Array(SLOT_COUNT).fill(null)}));this.cabinetSkins=[false,false,false,false];this.redeemed=[];this.tickets={upgrade:0,sign:0};this.revision=0;this.newPiece();}
+ constructor({tutorial=true}={}){this.tutorial=tutorial?freshTutorial():completedTutorial();this.scene=0;this.phase='levels';this.level=0;this.attempt=1;this.money=0;this.delivered=0;this.submissions=0;this.results=[];this.collection=[];this.workshopLevels=freshWorkshopLevels();this.shelf=[0,0,0,0];this.clock={lastAt:Date.now()};this.gallery=[0,0,0,0];this.pieces=[];this.repaint=null;this.experience=false;this.claimed=[];this.lastRewards=[];this.kiln=null;this.cabinet=Array.from({length:4},()=>({level:V12.cabinet.baseLevel,slots:Array(SLOT_COUNT).fill(null)}));this.cabinetSkins=[false,false,false,false];this.redeemed=[];this.tickets={upgrade:0,sign:0};this.revision=0;this.newPiece();}
  get tutorialStep(){return tutorialInfo(this.tutorial);}
  advanceTutorial(action){this.tutorial=nextTutorialStep(this.tutorial,action);}
  // 重看教学：手上还没有作品就回到第 1 步；已经有瓷泥/造型/工序进度，就从对应的下一步开始。
@@ -556,7 +557,7 @@ export class SculptureChallenge {
  // 集章：某站三单全通过才盖一枚（v1.2 起不再看贴画）。
  stamps(scene){return this.results.filter(r=>r.scene===scene&&r.level<=ORDERS_PER_SCENE).length;}
  get sceneComplete(){return this.scenePassed===ORDERS_PER_SCENE;}
- get canWork(){return this.phase==='levels'||this.phase==='practice';}
+ get canWork(){return this.phase==='levels'||this.phase==='practice'||this.phase==='crafted'||this.phase==='complete';}
   get canSubmit(){return this.canWork&&this.hasClay&&!!this.kilnResult&&this.allowsStation('serve');}
   // 窑炉面板唯一的按钮真源：界面只读这个，别再自己拼三态文案（v1.2.4 修掉「点了没反应」）。
   // kind: firing 烧制中 / fire 可首烧 / blocked 差工序 / done 已烧成可走（v1.2.6 起没有复烧）
@@ -573,7 +574,7 @@ export class SculptureChallenge {
   return {kind:'done',label:'完成 · 返回工坊',enabled:true,reason:''};
  }
  get canPurchase(){return this.phase==='ready'&&this.sceneComplete&&this.money>=V12.signTiers[0].price;}
- get preset(){if(this.repaint)return patternFor(this.scene,this.repaint.level)||PRESETS[this.level];return this.phase==='practice'?PRESETS[this.level]:patternFor(this.scene,this.level+1)||PRESETS[this.level];}
+ get preset(){if(this.repaint)return patternFor(this.scene,this.repaint.level)||PRESETS[this.level];return this.phase==='practice'||this.experience?PRESETS[this.level]||PRESETS[0]:patternFor(this.scene,this.level+1)||PRESETS[this.level];}
  // —— 工序（handoff §8/§9）：这一单按工艺决定走哪几道工序，完成判定只从 stepDone 进 ——
  get craft(){return craftOf(this.preset.id);}
  get steps(){return CRAFTS[this.craft].steps;}
@@ -624,7 +625,7 @@ export class SculptureChallenge {
  get stageIndex(){return this.kilnResult?3:this.hasPaint?2:this.hasShape?1:0;}
  get orders(){return this.phase==='levels'?patternsOfScene(this.scene).filter(p=>p.level>this.level).map((p,i)=>({id:this.scene*ORDERS_PER_SCENE+this.level+i+1,design:p.id})):this.phase==='practice'?[{id:SCENES.length*ORDERS_PER_SCENE+this.submissions+1,design:this.preset.id}]:[];}
  newPiece(){this.target=createTarget(this.preset.id,this.scene);this._stepColors=null;this.piece={design:this.preset.id,stage:'sculpting',pixels:suppliedClay(this.target,this.stationLevel('clay')),glaze:new Uint8Array(SIZE*SIZE),revision:++this.revision};this.undoStack=[];this.redoStack=[];this.pendingStroke=null;this.edits=0;this.shapeEdits=0;this.hasClay=false;this.activeStation=null;this.fired=false;this.kiln=null;this.kilnResult=null;this._fireDrift=null;this.efficiency={elapsedMs:0,limitMs:efficiencyLimitMs(this.preset.id),eligible:false};}
- collectClay(){if(!this.canWork||!this.allowsStation('clay'))return false;this.newPiece();this.hasClay=true;this.efficiency.eligible=true;if(this.tutorialStep)this.tutorial={status:'active',step:'wheel'};return true;}
+ collectClay(){if(!this.canWork||!this.allowsStation('clay'))return false;this.experience=!!this.tutorialStep;this.newPiece();this.hasClay=true;this.efficiency.eligible=true;if(this.tutorialStep)this.tutorial={status:'active',step:'wheel'};return true;}
  stationLock(station){
   if(!this.canWork||!STATION_TOOLS[station])return null;
   if(!this.allowsStation(station))return 'tutorial';
@@ -756,7 +757,7 @@ export class SculptureChallenge {
   const entry=this.redoStack.pop();this.piece.pixels=entry.pixels;if(entry.glaze)this.piece.glaze=entry.glaze;this.piece.revision=++this.revision;this.edits=entry.edits;this.shapeEdits=entry.shapeEdits;
   if(last.station!=='paint'&&last.station!=='glaze')this.invalidateFiring();this.piece.stage=this.fired?'fired':this.painted?'painted':this.hasShape?'shaped':'sculpting';return true;
  }
- restart(){if(!this.canWork)return false;this.attempt++;this.newPiece();if(this.tutorialStep)this.tutorial={status:'active',step:'clay'};return true;}
+ restart(){if(!this.canWork)return false;this.attempt++;this.experience=!!this.tutorialStep;this.newPiece();if(this.tutorialStep)this.tutorial={status:'active',step:'clay'};return true;}
  nextStation(){
   if(!this.canWork)return null;
   if(this.tutorialStep)return this.tutorial.step==='move'?'clay':this.tutorial.step;
@@ -822,8 +823,9 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
  submit(){
   if(!this.canWork||!this.hasClay)return {valid:false,passed:false,complete:this.completed,earned:0};
   this.finishStroke();if(!this.canSubmit)return {valid:false,passed:false,earned:0,reason:'firing-required'};
+  const duringTutorial=this.experience===true;
   this.advanceTutorial('serve');
-  const practice=this.phase==='practice';
+  const practice=this.phase==='practice'||duringTutorial;
   // v1.2.5 起单色釉单也要上色，彩绘照常计分（不再有「只看形制」的免评口径）。
   const result={valid:true,...compareSculpture(this.piece.pixels,this.target,{glaze:this.piece.glaze}),scene:this.scene,practice,level:this.level+1,attempt:this.attempt,design:this.preset.id,pixels:glazedPixels(this.piece.pixels,this.piece.glaze),target:this.target.slice()};
   const grade=KILN_GRADES[this.kilnResult.grade];
@@ -834,7 +836,7 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
   this.money+=result.earned;
   this.submissions++;
   if(result.passed)this.shelf[this.scene]=Math.min(9,(this.shelf[this.scene]||0)+1);
-  if(practice){if(this.repaint){if(result.passed)this.recordPiece({...result,practice:false,level:this.repaint.level});this.repaint=null;}this.phase=this.isCollected()?'crafted':'ready';this.level=ORDERS_PER_SCENE-1;this.attempt=1;this.newPiece();}
+  if(practice){this.experience=false;if(this.repaint){if(result.passed)this.recordPiece({...result,practice:false,level:this.repaint.level});this.repaint=null;}const collected=this.isCollected();if(duringTutorial){this.phase=collected?'crafted':'levels';this.level=collected?ORDERS_PER_SCENE-1:0;}else{this.phase=collected?'crafted':'ready';this.level=ORDERS_PER_SCENE-1;}this.attempt=1;this.newPiece();}
   else if(result.passed){
    this.delivered++;
    this.recordPiece(result);
@@ -927,12 +929,12 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
   this.efficiency=data.efficiency?{elapsedMs:data.efficiency.elapsedMs||0,limitMs:efficiencyLimitMs(this.preset.id),eligible:!!data.efficiency.eligible}:{elapsedMs:0,limitMs:efficiencyLimitMs(this.preset.id),eligible:false};
   if(data.kiln&&this.hasClay&&!this.fired){this.kiln={...structuredClone(data.kiln),pace:data.kiln.pace==='normal'?'normal':'fast',pixels:this.piece.pixels.slice(),stoking:false};this._fireDrift=createFireDrift(this.kiln.seed);}
  }
- serialize(){const snapshot=this.sceneSnapshot(),progress=[...(this.sceneProgress||Array(4).fill(null))];progress[this.scene]=snapshot;return {version:11,...snapshot,journeyStarted:this.startedJourney,firstScene:this.firstScene??(this.startedJourney?this.scene:null),sceneProgress:progress,tutorial:{...this.tutorial},workshopLevels:this.workshopLevels,scene:this.scene,collection:this.collection,money:this.money,delivered:this.delivered,submissions:this.submissions,results:this.results,shelf:this.shelf,clock:{lastAt:this.clock?.lastAt||0},gallery:this.gallery,pieces:this.pieces.map(p=>({...p,thumb:packArt(p.thumb)})),claimed:this.claimed,cabinet:this.cabinet.map(c=>({level:c.level,slots:[...c.slots]})),cabinetSkins:[...this.cabinetSkins],redeemed:[...this.redeemed],tickets:{...this.tickets}};}
+ serialize(){const snapshot=this.sceneSnapshot(),progress=[...(this.sceneProgress||Array(4).fill(null))];progress[this.scene]=snapshot;return {version:11,...snapshot,journeyStarted:this.startedJourney,firstScene:this.firstScene??(this.startedJourney?this.scene:null),sceneProgress:progress,tutorial:{...this.tutorial},experience:this.experience===true,workshopLevels:this.workshopLevels,scene:this.scene,collection:this.collection,money:this.money,delivered:this.delivered,submissions:this.submissions,results:this.results,shelf:this.shelf,clock:{lastAt:this.clock?.lastAt||0},gallery:this.gallery,pieces:this.pieces.map(p=>({...p,thumb:packArt(p.thumb)})),claimed:this.claimed,cabinet:this.cabinet.map(c=>({level:c.level,slots:[...c.slots]})),cabinetSkins:[...this.cabinetSkins],redeemed:[...this.redeemed],tickets:{...this.tickets}};}
  static restoreV9(data){
   const fresh=()=>new SculptureChallenge(),integer=v=>Number.isSafeInteger(v)&&v>=0;
   const validSnapshot=s=>s&&['levels','ready','practice','decal','crafted','complete'].includes(s.phase)&&integer(s.level)&&s.level<PRESETS.length&&Array.isArray(s.pixels)&&s.pixels.length===SIZE*SIZE&&s.pixels.every(p=>integer(p)&&p<PALETTE.length)&&(!s.kiln||(s.hasClay&&!s.fired&&s.kiln.duration===FIRE_DURATION&&Number.isFinite(s.kiln.remaining)&&s.kiln.remaining>0&&s.kiln.remaining<=FIRE_DURATION&&Number.isFinite(s.kiln.heat)&&s.kiln.heat>=0&&s.kiln.heat<=1&&integer(s.kiln.seed)&&['good','perfect'].every(k=>Number.isFinite(s.kiln.bands?.[k])&&s.kiln.bands[k]>0)&&['perfect','good','fair'].every(k=>Number.isFinite(s.kiln.seconds?.[k])&&s.kiln.seconds[k]>=0)));
   if(!integer(data.scene)||data.scene>=4||!integer(data.money)||!Array.isArray(data.sceneProgress)||data.sceneProgress.length!==4||!data.sceneProgress.every(s=>s===null||validSnapshot(s))||!validSnapshot(data.sceneProgress[data.scene]))return fresh();
-  const c=fresh();c.scene=data.scene;c.money=data.money;c.submissions=integer(data.submissions)?data.submissions:0;
+  const c=fresh();c.experience=data.experience===true;c.scene=data.scene;c.money=data.money;c.submissions=integer(data.submissions)?data.submissions:0;
   c.results=(Array.isArray(data.results)?data.results:[]).filter(r=>r&&integer(r.scene)&&r.scene<4&&integer(r.level)&&r.level>=1&&r.level<=5&&Number.isFinite(r.score)&&r.score>=PASS_SCORE&&r.score<=100);
   if(new Set(c.results.map(r=>`${r.scene}:${r.level}`)).size!==c.results.length)return fresh();
   c.results=structuredClone(c.results);c.delivered=c.results.filter(r=>r.level<=ORDERS_PER_SCENE).length;

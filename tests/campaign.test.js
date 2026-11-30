@@ -47,7 +47,7 @@ test('all four scenes complete in reference order after 12 passes, four purchase
   assert.equal(c.buyDecal(),true);c=restore(c);assert.equal(c.phase,'decal');assert.equal(c.applyDecal(),true);c=restore(c);assert.equal(c.collection.length,scene+1);
   assert.equal(c.nextScene(),true);c=restore(c);
  }
- assert.equal(c.completed,true);assert.equal(c.delivered,12);assert.equal(c.collection.length,4);assert.deepEqual(c.collection.map(x=>x.id),SCENES.map(x=>x.id));assert.equal(c.money,560+4*(400-V12.signTiers[0].price));assert.equal(c.collectClay(),false);assert.equal(c.buyDecal(),false);assert.equal(c.applyDecal(),false);assert.equal(c.submit().earned,0);assert.equal(c.nextScene(),false);
+ assert.equal(c.completed,true);assert.equal(c.delivered,12);assert.equal(c.collection.length,4);assert.deepEqual(c.collection.map(x=>x.id),SCENES.map(x=>x.id));assert.equal(c.money,560+4*(400-V12.signTiers[0].price));assert.equal(c.collectClay(),true);assert.equal(c.buyDecal(),false);assert.equal(c.applyDecal(),false);assert.equal(c.submit().earned,0);assert.equal(c.nextScene(),false);
 });
 test('saved progress restores every phase including a paid but unapplied decal',()=>{
  let c=new SculptureChallenge({tutorial:false});pass(c);c.collectClay();c.piece.pixels[5000]=2;c=restore(c);assert.equal(c.level,1);assert.equal(c.hasClay,true);assert.equal(c.piece.pixels[5000],2);
