@@ -87,7 +87,7 @@ function variantLayer(pixels,variant){
  ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0);ctx.globalCompositeOperation='source-over';
  variantCache.set(pixels,{key,canvas:c});return c;
 }
-export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,line=null,background=true,view=null,colors=null,glaze=null,glazeLevel=0,variant=null}={}){
+export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,line=null,background=true,view=null,colors=null,glaze=null,glazeLevel=0,variant=null,smooth=false}={}){
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
  const t=tones();
  // 放大镜式视野：先把绘制坐标缩放/平移到视口，后面所有绘制仍按「整张画布 = 112 模型px」写。
@@ -96,7 +96,7 @@ export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,
  // 参考图要透出卡片底色，不铺坯板底。
  if(background){const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,t.board0);bg.addColorStop(1,t.board1);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);}
  if(grid){ctx.strokeStyle='#aa977315';ctx.lineWidth=1;for(let i=0;i<=16;i++){const p=i*w/16;ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,h);ctx.moveTo(0,p);ctx.lineTo(w,p);ctx.stroke();}}
- ctx.imageSmoothingEnabled=false;
+ ctx.imageSmoothingEnabled=!!smooth;
  const depth=layer(pixels,t.ink,1);ctx.save();ctx.globalAlpha=.3;ctx.shadowColor=t.ink;ctx.shadowBlur=w*.03;ctx.shadowOffsetY=w*.018;ctx.drawImage(depth,w*.009,w*.013,w,h);ctx.restore();ctx.drawImage(layer(pixels,null,0,colors),0,0,w,h);
  // 窑变只加釉面：釉膜 + 流光 + 开片，像素本身一个不动（v1.2.9）。
  if(variant&&!variant.failed){ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(variantLayer(pixels,variant),0,0,w,h);ctx.restore();}

@@ -54,3 +54,13 @@ const glaze=materialIndexOf('glaze-guyao'),paint=materialIndexOf('ug-cobalt');
 const shown=artPixels([0,BODY_WHITE,glaze,paint,glaze]);
 assert.deepEqual(shown,[0,BODY_WHITE,BODY_WHITE,paint,BODY_WHITE]);
 });
+
+// 柜子里的缩略图不能再比模型分辨率小：28×28 那张是「糊成色块」的老路，112 之下不许再降。
+test('cabinet thumbnails keep the full model resolution', () => {
+  assert.equal(V12.showcase.thumb, 112);
+  const c = new SculptureChallenge({tutorial: false});
+  c.collectClay();
+  c.shapeEdits = 1;
+  c.piece.pixels = c.target.slice();
+  assert.equal(c.piece.pixels.length, V12.showcase.thumb * V12.showcase.thumb);
+});
