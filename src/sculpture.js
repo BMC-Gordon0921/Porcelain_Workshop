@@ -553,6 +553,9 @@ export class SculptureChallenge {
  get hasGlaze(){return this.glazeCoverage()>=GLAZE_COVERAGE;}
  // 单一入口：某道工序是否完成。彩绘按本单主色的召回算，釉层按覆盖率算。
  stepDone(step){
+  // 出窑即定稿：开窑那一刻这套工序就封存了。旧档（1.2.5 及以前按老工艺烧的）里没画过的上色步也按已完成算，
+  // 否则会出现「上色台说已烧成、交付台说先上色」的死档。
+  if(this.kilnResult)return true;
   if(step==='shape')return this.hasShape;
   if(step==='glaze')return this.hasGlaze;
   const paintStep=this.steps.find(s=>s==='underglaze'||s==='onglaze');

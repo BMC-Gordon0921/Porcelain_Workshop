@@ -188,3 +188,25 @@ test('釉上彩单：双彩归釉下彩一道工序，画完一次烧成即可�
   assert.equal(result.layers.underglaze, 100, '双彩算在釉下彩这一层');
   assert.equal(result.layers.onglaze, null, 'v1.2.6 起没有独立的釉上彩层');
 });
+
+test('旧档里「已烧成但没画过」的作品不会死锁：交付台照样能收', () => {
+  // 1.2.5 及以前：单色釉不用画、釉上彩是烧成后才画，存档里就有「kilnResult 已在、上色步没做」的作品。
+  // 1.2.6 把上色台在出窑后关掉，如果不把工序一起封存，就会出现「上色台说已烧成、交付台说先上色」。
+  const c = challenge(0, 0);
+  shaped(c);
+  c.kilnResult = {
+    grade: 'plain', multiplier: 1, duration: 12,
+    seconds: {perfect: 0, good: 6, fair: 6}, ratio: 0.5, progress: 1, center: 0.6,
+    zones: {}, seed: 1, firings: 1, refired: false, variant: null,
+  };
+  c.piece.stage = 'fired';
+  c.fired = true;
+  const back = SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
+  assert.equal(back.stepDone('underglaze'), true, '出窑即定稿，不再追没画过的工序');
+  assert.equal(back.pendingStep, null);
+  assert.equal(back.stationAccess('serve').allowed, true, '交付台放行');
+  assert.equal(back.stationAccess('paint').allowed, false, '上色台仍然是「已烧成」');
+  assert.equal(back.canSubmit, true);
+  assert.equal(back.kilnAction.kind, 'done');
+  assert.ok(back.submit(), '这条存档能交出去，不再卡住');
+});
