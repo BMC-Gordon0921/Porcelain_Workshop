@@ -14,7 +14,7 @@ import {pendingRewards} from './rewards.js';
 export const THUMB_SIZE = V12.showcase.thumb;
 export const THUMB_LEN = THUMB_SIZE * THUMB_SIZE;
 export const PASS_SCORE = 80;
-// 工序完成阈值：釉层覆盖 90% 才算施过釉；彩绘对本单主色的召回 60% 才算画好了。
+// 工序完成阈值：釉层覆盖 90% 才算施过釉；彩绘覆盖目标纹样 60% 才算画好了。
 export const GLAZE_COVERAGE = .9;
 export const PAINT_RECALL = .6;
 // 整器浸釉的档位差：一档只挂到器身上，口沿与圈足留一线白（真实工序也要擦圈足），二档起连边一起挂满。
@@ -96,9 +96,7 @@ export function strokePixel(strokes,x,y){
 export function targetPixel(id,x,y,paint=paintMaterialFor(id,PATTERN_BY_ID[id]?.scene??0)){
  let shape=false,color=1;
  const pattern=PATTERN_BY_ID[id];
- // 1.2.13 起一单只有一支彩料：纹样里若写了别的彩料色号，一律并到本单主色，
- // 否则界面上只给了一支颜色，玩家无论怎么画都过不了「上色」这道闸。
- if(pattern){const v=strokePixel(pattern.strokes,x,y);return v===2||materialStep(v)==='underglaze'?paint:v;}
+ if(pattern){const v=strokePixel(pattern.strokes,x,y);return v===2?paint:v;}
  if(id==='band-pot'){
   const r=y<31?14:y<53?14+15*Math.sin((y-31)/22*Math.PI/2):29*Math.sqrt(Math.max(0,1-((y-53)/43)**2));
   shape=y>=19&&y<=84&&Math.abs(x-50)<=r;if(y>=54&&y<=66)color=2;
@@ -415,10 +413,36 @@ export function shapeHit(tool,from,to,options={}){
  }
  return null;
 }
+export function applyPaintShape(pixels,tool,from,to,{color,mirror,repeat,level,...shapeOptions}){
+ if(color<1||!MATERIALS[color]||paintToolTier(tool)>level)return false;
+ const hit=shapeHit(tool,from,to,shapeOptions);
+ if(!hit)return false;
+ const center=(SIZE-1)/2,angles=[];
+ const count=level>=3?Math.max(0,Math.min(12,Math.round(repeat)||0)):0;
+ for(let k=1;k<count;k++)angles.push(Math.PI*2*k/count);
+ let changed=false;
+ for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+  const i=y*SIZE+x;
+  if(!pixels[i]||pixels[i]===color)continue;
+  let on=hit(x,y)||(mirror&&level>=3&&hit(SIZE-1-x,y));
+  if(!on)for(const a of angles){
+   const dx=x-center,dy=y-center;
+   if(hit(Math.round(center+dx*Math.cos(a)-dy*Math.sin(a)),Math.round(center+dx*Math.sin(a)+dy*Math.cos(a)))){on=true;break;}
+  }
+  if(on){pixels[i]=color;changed=true;}
+ }
+ return changed;
+}
+
 export class SculptureChallenge {
  constructor({tutorial=true}={}){this.tutorial=tutorial?freshTutorial():completedTutorial();this.scene=0;this.phase='levels';this.level=0;this.attempt=1;this.money=0;this.delivered=0;this.submissions=0;this.results=[];this.collection=[];this.workshopLevels=freshWorkshopLevels();this.shelf=[0,0,0,0];this.clock={lastAt:Date.now()};this.gallery=[0,0,0,0];this.pieces=[];this.repaint=null;this.experience=false;this.claimed=[];this.lastRewards=[];this.kiln=null;this.cabinet=Array.from({length:4},()=>({level:V12.cabinet.baseLevel,slots:Array(SLOT_COUNT).fill(null)}));this.cabinetSkins=[false,false,false,false];this.redeemed=[];this.tickets={upgrade:0,sign:0};this.revision=0;this.newPiece();}
  get tutorialStep(){return tutorialInfo(this.tutorial);}
  advanceTutorial(action){this.tutorial=nextTutorialStep(this.tutorial,action);}
+ syncPaintTutorial(){
+  if(this.tutorial.status!=='active'||!this.hasClay||this.kiln||this.kilnResult)return;
+  if(this.tutorial.step==='paint'&&this.hasShape&&this.hasPaint)this.advanceTutorial('paint');
+  else if(this.tutorial.step==='kiln'&&!this.hasPaint)this.tutorial={status:'active',step:'paint'};
+ }
  // 重看教学：手上还没有作品就回到第 1 步；已经有瓷泥/造型/工序进度，就从对应的下一步开始。
  restartTutorial(){
   const pending=!this.hasClay?'move':!this.hasShape?'wheel':this.pendingStep;
@@ -541,7 +565,7 @@ export class SculptureChallenge {
   if(['wheel','carve','paint'].includes(id)){
    const lock=this.stationLock(id);
    if(lock==='fired')return deny('作品已烧成，请前往交付台。','serve');
-   if(lock==='painted')return deny('作品已上色；重新塑形需领取新瓷泥。','clay');
+   if(lock==='firing')return deny('作品正在烧制，请返回窑炉。','kiln');
    if(lock==='shape')return deny('请先到塑形台完成制胚。','wheel');
   }
   if(['kiln','serve'].includes(id)){
@@ -583,8 +607,6 @@ export class SculptureChallenge {
  // 这一单的彩绘主色：釉下彩钴料、釉上彩朱红、单色釉与体验课是本站釉色（见 orders.js）。
  get paintMaterial(){return paintMaterialFor(this.preset.id,this.scene);}
  get painted(){return this.piece.pixels.some(v=>materialStep(v)==='underglaze'||materialStep(v)==='onglaze');}
- // 任何不属于瓷坯本身的颜色（彩绘或釉色）都算「已经动过装饰」，改器形前得要新瓷泥。
- get decorated(){return this.piece.pixels.some(v=>v>1);}
  get hasShape(){return this.shapeEdits>0;}
  // 釉层覆盖率 = 已施釉的器形像素 / 器形像素。
  glazeCoverage(){
@@ -593,31 +615,24 @@ export class SculptureChallenge {
   return shape?glazed/shape:0;
  }
  get hasGlaze(){return this.glazeCoverage()>=GLAZE_COVERAGE;}
- // 单一入口：某道工序是否完成。彩绘按本单主色的召回算，釉层按覆盖率算。
+ get paintCoverage(){
+  let expected=0,hit=0;
+  const pixels=this.pendingStroke?.station==='paint'?this.pendingStroke.pixels:this.piece.pixels;
+  for(let i=0;i<this.target.length;i++){
+   if(this.target[i]<=1)continue;
+   expected++;
+   if(pixels[i]>1&&MATERIALS[pixels[i]])hit++;
+  }
+  return expected?hit/expected:0;
+ }
  stepDone(step){
-  // 出窑即定稿：开窑那一刻这套工序就封存了。旧档（1.2.5 及以前按老工艺烧的）里没画过的上色步也按已完成算，
-  // 否则会出现「上色台说已烧成、交付台说先上色」的死档。
   if(this.kilnResult)return true;
   if(step==='shape')return this.hasShape;
   if(step==='glaze')return this.hasGlaze;
-  const paintStep=this.steps.find(s=>s==='underglaze'||s==='onglaze');
-  // 体验课没有登记工艺，主色其实是本站釉色，归到本单唯一那道彩绘工序。
-  if(step!==paintStep)return false;
-  const palette=this.stepColors(step),p=this.piece.pixels;
-  let expected=0,hit=0;
-  // 这道闸只问「纹样位置有没有上色」，配色好坏交给评分（35% 那一项）。写成按色号精确相等，
-  // 一旦界面给的颜色和目标色号对不上，玩家画满也过不去 —— 1.2.12 的死锁就是这么来的。
-  for(let i=0;i<p.length;i++){const t=this.target[i];if(palette.has(t)){expected++;if(p[i]>1)hit++;}}
-  return expected?hit/expected>=PAINT_RECALL:p.some(v=>v>1);
+  return (step==='underglaze'||step==='onglaze')&&this.steps.includes(step)&&this.paintCoverage>=PAINT_RECALL;
  }
- // 一道彩绘工序认哪些颜色：看目标里属于该工序的材料（釉上彩可能是朱红+翠绿两支）。
- // 目标里一支也没有（体验课/旧档）就退回本单主色，别把门槛变成「画什么都不算」。
  stepColors(step){
-  const cache=this._stepColors||(this._stepColors={});
-  if(cache[step])return cache[step];
-  const set=new Set();
-  for(const v of this.target)if(materialStep(v)===step)set.add(v);
-  return cache[step]=set.size?set:new Set([this.paintMaterial]);
+  return new Set(this.target.filter(v=>materialStep(v)===step||(step==='underglaze'&&v===this.paintMaterial)));
  }
  get pendingStep(){return this.steps.find(step=>!this.stepDone(step))||null;}
  // 入窑前要过的工序：v1.2.6 起四类单都是 shape + underglaze，没有烧成后才画的工序了。
@@ -628,7 +643,7 @@ export class SculptureChallenge {
  get hasPaint(){return this.preFireSteps.filter(step=>step==='underglaze'||step==='onglaze').every(step=>this.stepDone(step));}
  get stageIndex(){return this.kilnResult?3:this.hasPaint?2:this.hasShape?1:0;}
  get orders(){return this.phase==='levels'?patternsOfScene(this.scene).filter(p=>p.level>this.level).map((p,i)=>({id:this.scene*ORDERS_PER_SCENE+this.level+i+1,design:p.id})):this.phase==='practice'?[{id:SCENES.length*ORDERS_PER_SCENE+this.submissions+1,design:this.preset.id}]:[];}
- newPiece(){this.target=createTarget(this.preset.id,this.scene);this._stepColors=null;this.piece={design:this.preset.id,stage:'sculpting',pixels:suppliedClay(this.target,this.stationLevel('clay')),glaze:new Uint8Array(SIZE*SIZE),revision:++this.revision};this.undoStack=[];this.redoStack=[];this.pendingStroke=null;this.edits=0;this.shapeEdits=0;this.hasClay=false;this.activeStation=null;this.fired=false;this.kiln=null;this.kilnResult=null;this._fireDrift=null;this.efficiency={elapsedMs:0,limitMs:efficiencyLimitMs(this.preset.id),eligible:false};}
+ newPiece(){this.target=createTarget(this.preset.id,this.scene);this.legacyPaintTarget=false;this.piece={design:this.preset.id,stage:'sculpting',pixels:suppliedClay(this.target,this.stationLevel('clay')),glaze:new Uint8Array(SIZE*SIZE),revision:++this.revision};this.undoStack=[];this.redoStack=[];this.pendingStroke=null;this.edits=0;this.shapeEdits=0;this.hasClay=false;this.activeStation=null;this.fired=false;this.kiln=null;this.kilnResult=null;this._fireDrift=null;this.efficiency={elapsedMs:0,limitMs:efficiencyLimitMs(this.preset.id),eligible:false};}
  collectClay(){if(!this.canWork||!this.allowsStation('clay'))return false;this.experience=!!this.tutorialStep;this.newPiece();this.hasClay=true;this.efficiency.eligible=true;if(this.tutorialStep)this.tutorial={status:'active',step:'wheel'};return true;}
  stationLock(station){
   if(!this.canWork||!STATION_TOOLS[station])return null;
@@ -636,27 +651,27 @@ export class SculptureChallenge {
   if(!this.hasClay)return 'clay';
   // 烧成即定稿：出窑的这件已经定格，只能去交付台（v1.2.6 没有二次上色，也没有复烧）。
   if(this.kilnResult)return 'fired';
-  // 画过彩或施过釉之后再改器形会把纹样/釉层推歪：这两步之后只许往下走。
-  if((this.decorated||this.hasGlaze)&&(station==='wheel'||station==='carve'))return 'painted';
+  if(this.kiln)return 'firing';
   if(station==='paint'&&!this.hasShape)return 'shape';
   return null;
  }
  startStation(station){if(!this.hasClay||!STATION_TOOLS[station]||!this.canWork||this.stationLock(station))return false;this.finishStroke();this.activeStation=station;return true;}
  endStation(){this.finishStroke();this.activeStation=null;}
  beginStroke(){
-  if(!this.hasClay||!this.activeStation)return false;this.finishStroke();
+  if(!this.hasClay||!this.activeStation||this.kiln||this.kilnResult)return false;this.finishStroke();
   this.pendingStroke={pixels:this.piece.pixels.slice(),glaze:this.piece.glaze.slice(),station:this.activeStation,edits:this.edits,shapeEdits:this.shapeEdits,kiln:this.kiln,kilnResult:this.kilnResult};return true;
  }
  finishStroke(){
   const before=this.pendingStroke;if(!before)return false;this.pendingStroke=null;
   // 釉层也参与「这一步有没有改动」：只刷釉不改 pixels 的一笔同样要能撤销。
   if(pixelsEqual(before.pixels,this.piece.pixels)&&pixelsEqual(before.glaze,this.piece.glaze)){this.edits=before.edits;this.kiln=before.kiln;this.kilnResult=before.kilnResult;this.fired=!!this.kilnResult;return false;}
-  this.undoStack.push({pixels:before.pixels,glaze:before.glaze,station:before.station,edits:before.edits,shapeEdits:before.shapeEdits});if(this.undoStack.length>50)this.undoStack.shift();this.redoStack=[];this.advanceTutorial(before.station);return true;
+  this.undoStack.push({pixels:before.pixels,glaze:before.glaze,station:before.station,edits:before.edits,shapeEdits:before.shapeEdits});if(this.undoStack.length>50)this.undoStack.shift();this.redoStack=[];if(before.station!=='paint')this.advanceTutorial(before.station);this.syncPaintTutorial();return true;
  }
  invalidateFiring(){this.kiln=null;this.kilnResult=null;this.fired=false;}
  stroke(x0,y0,x1,y1,radius,tool,color,base=null,grab=undefined,options={}){
   if(!this.hasClay||STATION_TOOLS[this.activeStation]!==tool)return false;
-  if(this.fired&&tool!=='paint')return false;
+  if(this.fired||this.kiln)return false;
+  if(tool==='paint'&&(color<1||!MATERIALS[color]))return false;
   if((tool==='paint'||tool==='glaze')&&!this.hasShape)return false;
   const previous=this.piece.pixels.slice(),previousGlaze=this.piece.glaze.slice();
   if(tool==='push'&&base)this.piece.pixels=base.slice();
@@ -674,43 +689,20 @@ export class SculptureChallenge {
   const changed=!pixelsEqual(previous,this.piece.pixels)||!pixelsEqual(previousGlaze,this.piece.glaze);
   if(changed){
    this.piece.revision=++this.revision;this.edits++;
-   if(tool==='paint')this.piece.stage=this.fired?'fired':'painted';
+   if(tool==='paint')this.piece.stage=this.piece.pixels.some(v=>v>1)?'painted':'shaped';
    else if(tool==='glaze')this.piece.stage=this.fired?'fired':this.painted?'painted':'shaped';
    else{this.shapeEdits++;this.piece.stage=this.painted?'painted':'shaped';this.invalidateFiring();}
   }return changed;
  }
- // 几何工具（v1.2.9）：一次拖拽出一整笔规整形状，判定复用纹样那套原语，边和参考纹样同源。
- // 返回一个 (x,y)=>boolean 的命中函数；形状退化成一条线时仍然可用（不会画出空笔）。
+ // 预览和提交都用同一个栅格化函数。
  paintShape(tool, from, to, options = {}) {
-  if(!this.hasClay||this.fired||!this.hasShape)return false;
-  if(STATION_TOOLS[this.activeStation]!=='paint')return false;
-  const level=this.stationLevel('paint');
-  if(paintToolTier(tool)>level)return false;
-  const color=Number.isInteger(options.color)?options.color:this.paintMaterial;
-  if(!(color>1))return false;
-  const hit=shapeHit(tool,from,to,options);
-  if(!hit)return false;
-  const mirror=!!options.mirror&&level>=3;
-  const repeat=level>=3?Math.max(0,Math.min(12,Math.round(options.repeat)||0)):0;
+  if(!this.hasClay||this.fired||this.kiln||!this.hasShape||this.activeStation!=='paint')return false;
   if(!this.beginStroke())return false;
-  const p=this.piece.pixels,cx=(SIZE-1)/2,cy=(SIZE-1)/2,angles=[];
-  for(let k=1;k<repeat;k++)angles.push(Math.PI*2*k/repeat);
-  let changed=false;
-  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
-   const i=y*SIZE+x;
-   if(!p[i])continue;
-   let on=hit(x,y);
-   if(!on&&mirror)on=hit(SIZE-1-x,y);
-   if(!on)for(const a of angles){
-    const dx=x-cx,dy=y-cy;
-    if(hit(Math.round(cx+dx*Math.cos(a)-dy*Math.sin(a)),Math.round(cy+dx*Math.sin(a)+dy*Math.cos(a)))){on=true;break;}
-   }
-   if(on&&p[i]!==color){p[i]=color;changed=true;}
+  if(applyPaintShape(this.piece.pixels,tool,from,to,{color:this.paintMaterial,...options,level:this.stationLevel('paint')})){
+   this.piece.revision=++this.revision;this.edits++;
+   this.piece.stage=this.piece.pixels.some(v=>v>1)?'painted':'shaped';
   }
-  if(!changed){this.finishStroke();return false;}
-  this.piece.revision=++this.revision;this.edits++;this.piece.stage=this.fired?'fired':'painted';
-  this.finishStroke();
-  return true;
+  return this.finishStroke();
  }
  // 器形没了的地方，釉层一并抹掉（釉挂在器坯上，器坯不在就没有釉）。
  clipGlaze(){
@@ -750,16 +742,16 @@ export class SculptureChallenge {
   return this.finishStroke();
  }
  undo(){
-  this.finishStroke();const last=this.undoStack.at(-1);if(!last||last.station!==this.activeStation||this.fired&&last.station!=='paint')return false;
+  this.finishStroke();const last=this.undoStack.at(-1);if(!last||last.station!==this.activeStation||(this.fired||this.kiln))return false;
   this.redoStack.push({pixels:this.piece.pixels.slice(),glaze:this.piece.glaze.slice(),station:this.activeStation,edits:this.edits,shapeEdits:this.shapeEdits});
   const entry=this.undoStack.pop();this.piece.pixels=entry.pixels;if(entry.glaze)this.piece.glaze=entry.glaze;this.piece.revision=++this.revision;this.edits=entry.edits;this.shapeEdits=entry.shapeEdits;
-  if(last.station!=='paint'&&last.station!=='glaze')this.invalidateFiring();this.piece.stage=this.fired?'fired':this.painted?'painted':this.hasShape?'shaped':'sculpting';return true;
+  if(last.station!=='paint'&&last.station!=='glaze')this.invalidateFiring();this.piece.stage=this.fired?'fired':this.painted?'painted':this.hasShape?'shaped':'sculpting';this.syncPaintTutorial();return true;
  }
  redo(){
-  this.finishStroke();const last=this.redoStack.at(-1);if(!last||last.station!==this.activeStation||this.fired&&last.station!=='paint')return false;
+  this.finishStroke();const last=this.redoStack.at(-1);if(!last||last.station!==this.activeStation||(this.fired||this.kiln))return false;
   this.undoStack.push({pixels:this.piece.pixels.slice(),glaze:this.piece.glaze.slice(),station:this.activeStation,edits:this.edits,shapeEdits:this.shapeEdits});
   const entry=this.redoStack.pop();this.piece.pixels=entry.pixels;if(entry.glaze)this.piece.glaze=entry.glaze;this.piece.revision=++this.revision;this.edits=entry.edits;this.shapeEdits=entry.shapeEdits;
-  if(last.station!=='paint'&&last.station!=='glaze')this.invalidateFiring();this.piece.stage=this.fired?'fired':this.painted?'painted':this.hasShape?'shaped':'sculpting';return true;
+  if(last.station!=='paint'&&last.station!=='glaze')this.invalidateFiring();this.piece.stage=this.fired?'fired':this.painted?'painted':this.hasShape?'shaped':'sculpting';this.syncPaintTutorial();return true;
  }
  restart(){if(!this.canWork)return false;this.attempt++;this.experience=!!this.tutorialStep;this.newPiece();if(this.tutorialStep)this.tutorial={status:'active',step:'clay'};return true;}
  nextStation(){
@@ -924,7 +916,7 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
   if(this.completed){this.phase='complete';return true;}
   return this.selectScene(SCENES.findIndex((_,i)=>!this.isCollected(i)));
  }
- sceneSnapshot(){return {phase:this.phase,level:this.level,attempt:this.attempt,pixels:Array.from(this.piece.pixels),glaze:packMask(this.piece.glaze),hasClay:this.hasClay,fired:this.fired,kilnResult:structuredClone(this.kilnResult),kiln:this.kiln?{...structuredClone(this.kiln),pixels:Array.from(this.kiln.pixels),stoking:false}:null,edits:this.edits,shapeEdits:this.shapeEdits,stage:this.piece.stage,efficiency:{...this.efficiency}};}
+ sceneSnapshot(){return {legacyPaintTarget:this.legacyPaintTarget,phase:this.phase,level:this.level,attempt:this.attempt,pixels:Array.from(this.piece.pixels),glaze:packMask(this.piece.glaze),hasClay:this.hasClay,fired:this.fired,kilnResult:structuredClone(this.kilnResult),kiln:this.kiln?{...structuredClone(this.kiln),pixels:Array.from(this.kiln.pixels),stoking:false}:null,edits:this.edits,shapeEdits:this.shapeEdits,stage:this.piece.stage,efficiency:{...this.efficiency}};}
  restoreSceneSnapshot(data){
   this.phase=data.phase;this.level=data.level;this.attempt=data.attempt||1;this.newPiece();
   this.piece.pixels=Uint8Array.from(data.pixels);this.piece.glaze=unpackMask(data.glaze,SIZE*SIZE);this.hasClay=!!data.hasClay&&this.canWork;this.fired=!!data.fired&&this.hasClay;
@@ -932,6 +924,15 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
   this.kilnResult=this.fired?structuredClone(data.kilnResult):null;
   this.efficiency=data.efficiency?{elapsedMs:data.efficiency.elapsedMs||0,limitMs:efficiencyLimitMs(this.preset.id),eligible:!!data.efficiency.eligible}:{elapsedMs:0,limitMs:efficiencyLimitMs(this.preset.id),eligible:false};
   if(data.kiln&&this.hasClay&&!this.fired){this.kiln={...structuredClone(data.kiln),pace:data.kiln.pace==='normal'?'normal':'fast',pixels:this.piece.pixels.slice(),stoking:false};this._fireDrift=createFireDrift(this.kiln.seed);}
+  if((this.kiln||this.kilnResult)&&this.preset.id==='s3-1-decal-plate'){
+   const primary=this.paintMaterial;
+   const pixels=this.piece.pixels;
+   const legacy=data.legacyPaintTarget??(pixels.includes(primary)&&!pixels.some(v=>v>1&&v!==primary));
+   if(legacy){
+    this.legacyPaintTarget=true;
+    this.target=this.target.map(v=>v>1?primary:v);
+   }
+  }
  }
  serialize(){const snapshot=this.sceneSnapshot(),progress=[...(this.sceneProgress||Array(4).fill(null))];progress[this.scene]=snapshot;return {version:11,...snapshot,journeyStarted:this.startedJourney,firstScene:this.firstScene??(this.startedJourney?this.scene:null),sceneProgress:progress,tutorial:{...this.tutorial},experience:this.experience===true,workshopLevels:this.workshopLevels,scene:this.scene,collection:this.collection,money:this.money,delivered:this.delivered,submissions:this.submissions,results:this.results,shelf:this.shelf,clock:{lastAt:this.clock?.lastAt||0},gallery:this.gallery,pieces:this.pieces.map(p=>({...p,thumb:packArt(p.thumb)})),claimed:this.claimed,cabinet:this.cabinet.map(c=>({level:c.level,slots:[...c.slots]})),cabinetSkins:[...this.cabinetSkins],redeemed:[...this.redeemed],tickets:{...this.tickets}};}
  static restoreV9(data){
@@ -982,6 +983,7 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
    c.tutorial={...data.tutorial};if(!c.hasClay&&c.tutorial.step!=='move')c.tutorial.step='clay';
    if(c.tutorial.step==='serve'&&!c.kilnResult)c.tutorial.step='kiln';
   }
+  c.syncPaintTutorial();
   return c;
  }
  static restore(data){
@@ -1038,6 +1040,7 @@ this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgrad
    }else if(data.tutorial?.status!=='complete')c.tutorial=c.hasClay?{status:'active',step:'wheel'}:freshTutorial();
   }
   c.journeyStarted=true;c.firstScene=0;c.sceneProgress=Array(4).fill(null);
+  c.syncPaintTutorial();
   return c;
  }
 }

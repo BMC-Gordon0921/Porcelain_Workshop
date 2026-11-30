@@ -17,7 +17,7 @@ test('shaping comes first, then each station permits only its own operation',()=
  c.startStation('wheel');assert.equal(c.stroke(8,40,24,40,18,'push'),true);c.endStation();
  c.startStation('paint');assert.equal(c.stroke(45,50,60,50,4,'cut'),false);assert.equal(c.stroke(10,40,25,40,18,'push'),false);assert.equal(c.stroke(45,50,60,50,4,'paint',2),true);
  const painted=c.piece.pixels.slice();assert.notDeepEqual(painted,original);c.endStation();assert.equal(c.stroke(45,50,60,50,3,'paint',2),false);
- assert.equal(c.startStation('carve'),false,'once painted the shape is fixed');
+ assert.equal(c.startStation('carve'),true,'the body can still be refined before firing');
  const d=new SculptureChallenge({tutorial:false});d.collectClay();d.startStation('carve');assert.equal(d.stroke(45,50,60,50,4,'paint',2),false);assert.equal(d.stroke(45,50,60,50,2,'cut'),true);
  d.startStation('wheel');assert.equal(d.stroke(45,50,60,50,4,'cut'),false);assert.equal(d.stroke(8,40,22,40,18,'push'),true);
 });
@@ -28,7 +28,7 @@ test('cut strokes are continuous and paint cannot create missing clay',()=>{
  const a=new Uint8Array(SIZE*SIZE).fill(1);applyBrush(a,20,40,80,40,3,'cut');for(let x=20;x<80;x++)assert.equal(a[40*SIZE+x],0);applyBrush(a,50,40,50,40,2,'paint',2);assert.equal(a[40*SIZE+50],0);
 });
 test('undo and redo cannot perform another station’s task',()=>{
- const c=new SculptureChallenge({tutorial:false});underglaze(c);c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.startStation('paint');const original=c.piece.pixels.slice();c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);const painted=c.piece.pixels.slice();assert.equal(c.startStation('carve'),false);assert.equal(c.undo(),true);assert.deepEqual(c.piece.pixels,original);assert.equal(c.redo(),true);assert.deepEqual(c.piece.pixels,painted);
+ const c=new SculptureChallenge({tutorial:false});underglaze(c);c.collectClay();c.startStation('wheel');c.stroke(8,40,24,40,18,'push');c.endStation();c.startStation('paint');const original=c.piece.pixels.slice();c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);const painted=c.piece.pixels.slice();assert.equal(c.startStation('carve'),true);assert.equal(c.undo(),false);c.startStation('paint');assert.equal(c.undo(),true);assert.deepEqual(c.piece.pixels,original);assert.equal(c.redo(),true);assert.deepEqual(c.piece.pixels,painted);
 });
 test('80% passes, just below 80% fails without rounding up',()=>{
  const target=Uint8Array.from([1,1,1,1,1,1,1,2,2,2,2,2,2,2]),boundary=target.slice();

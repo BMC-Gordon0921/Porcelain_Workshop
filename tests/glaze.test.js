@@ -86,20 +86,14 @@ test('旧档里「主色 2」按各站重映射：博物馆的活回到影青，
   assert.equal(back.serialize().version, 11);
 });
 
-test('釉上彩单的目标只有一支彩料：纹样里写的朱砂/翠绿一律并到本单主色', () => {
+test('釉上彩目标保留朱砂和翠绿', () => {
   const overglaze = PATTERNS.filter(p => craftOf(p.id) === 'onglaze');
   assert.equal(overglaze.length >= 1, true, '至少要有一单走釉上彩（同一次画完）');
   for (const pattern of overglaze) {
     const target = createTarget(pattern.id, pattern.scene);
     const used = new Set(target);
     used.delete(0);
-    // 1.2.13：界面只给一支笔，目标就得是一支色；否则玩家画满也过不了上色这道闸。
-    assert.deepEqual([...used].sort(), [1, materialIndexOf('ug-cobalt')], pattern.id + ' 用瓷白 + 本单主色');
-    assert.equal(materialIndexOf('og-red'), 7);
-    assert.equal(materialIndexOf('og-green'), 8);
-    assert.ok(!used.has(materialIndexOf('og-red')), pattern.id + ' 的目标里不该再有朱砂');
-    assert.ok(!used.has(materialIndexOf('og-green')), pattern.id + ' 的目标里不该再有翠绿');
-    // 朱砂/翠绿仍登记为釉下彩材料，撤销/旧档回放不会崩。
+    assert.deepEqual([...used].sort(), [1, materialIndexOf('og-red'),materialIndexOf('og-green')]);
     assert.equal(materialStep(materialIndexOf('og-red')), 'underglaze');
     assert.equal(materialStep(materialIndexOf('og-green')), 'underglaze');
     assert.deepEqual(stepsOf(pattern.id).map(s => s.step), ['shape', 'underglaze']);

@@ -2,13 +2,15 @@ import {canvasSize} from './platform/canvas-metrics.js';
 import * as THREE from 'three';
 import {createRenderer} from './platform/renderer.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import * as geometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import {createKilnModel} from './kiln-view.js';
 import {disposeSceneTree} from './scene-environment.js';
 import {decalCanvas} from './decals.js';
 import {woodTexture, clothTexture} from './cabinet-textures.js';
 import {PALETTE, THUMB_SIZE, artPixels} from './sculpture.js';
 import {V12} from './assets/data/v12.js';
+
+const mergeGeometries=Reflect.get(geometryUtils,'mergeGeometries')??Reflect.get(geometryUtils,'mergeBufferGeometries');
 
 // 展示柜：1.30 × 0.52 × 1.92 m 的木质三层柜，正面朝 +Z，底面贴地。
 // 柜体与框料是木纹材质（CanvasTexture 程序化木纹），三层板铺本站纹样布（四站各一套布纹），

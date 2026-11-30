@@ -159,12 +159,11 @@ test('撤销能回退釉层，坏的掩模只回落成全 0', () => {
   assert.equal(unpackMask(undefined, SIZE * SIZE).some((v) => v > 0), false);
 });
 
-test('釉上彩单：一支彩料画一遍，烧一次即可交付', () => {
+test('釉上彩单：两支彩料在同一工序绘制，一次烧成即可交付', () => {
   const c = challenge(3, 0);
   assert.equal(c.craft, 'onglaze');
   assert.deepEqual(c.steps, ['shape', 'underglaze']);
-  // 1.2.13：界面只给一支笔，目标就收敛成一支色（纹样里写的朱砂/翠绿并到本单主色）。
-  assert.deepEqual([...c.stepColors('underglaze')], [materialIndexOf('ug-cobalt')], '目标只有本单主色');
+  assert.deepEqual([...c.stepColors('underglaze')].sort(),[materialIndexOf('og-red'),materialIndexOf('og-green')]);
   assert.equal(c.paintMaterial, materialIndexOf('ug-cobalt'));
   shaped(c);
   assert.equal(c.preFireReady, false, '窑前要把纹样画完');
@@ -174,7 +173,7 @@ test('釉上彩单：一支彩料画一遍，烧一次即可交付', () => {
   assert.equal(c.nextStation(), 'paint');
   assert.equal(c.stationAccess('kiln').allowed, false);
   assert.equal(c.stationAccess('kiln').next, 'paint');
-  // 用界面给的那支颜色画满纹样，一次烧成就能交付。
+  // 用两支彩料画满纹样，一次烧成就能交付。
   c.piece.pixels = c.target.slice();
   assert.equal(c.preFireReady, true);
   assert.equal(c.kilnAction.kind, 'fire');
@@ -223,13 +222,50 @@ test('上色这道闸只看「纹样位置有没有上色」，色号对不上�
   assert.equal(c.preFireReady, true);
 });
 
-test('每单都只有一支彩料：目标里不出现第二种彩料色号', () => {
+test('只有彩盘使用两支彩料', () => {
   for (let scene = 0; scene < 4; scene++) {
     for (const p of patternsOfScene(scene)) {
       const target = createTarget(p.id, p.scene ?? scene);
       const paints = new Set();
       for (const v of target) if (materialStep(v) === 'underglaze') paints.add(v);
-      assert.equal(paints.size, 1, `${p.id} 的目标只该有一支彩料，实际 ${[...paints].join('/')}`);
+      assert.equal(paints.size, p.id==='s3-1-decal-plate'?2:1, `${p.id} 的目标彩料数量有误，实际 ${[...paints].join('/')}`);
     }
   }
+});
+
+test('旧版单色彩盘可续烧并以原目标交付，未烧的旧笔迹可以继续补色', () => {
+  const c = shaped(challenge(3, 0));
+  c.piece.pixels = c.target.map(v => v > 1 ? c.paintMaterial : v);
+  const saved = () => {
+    const data = c.serialize();
+    delete data.sceneProgress[3].legacyPaintTarget;
+    return SculptureChallenge.restore(data);
+  };
+  const unfinished = saved();
+  assert.equal(unfinished.paintCoverage, 1);
+  assert.deepEqual(unfinished.piece.pixels, c.piece.pixels);
+  assert.ok(unfinished.target.includes(materialIndexOf('og-green')));
+  assert.ok(compareSculpture(unfinished.piece.pixels, unfinished.target).paint < 100);
+  assert.equal(c.fire(), true);
+  const loaded = saved();
+  assert.ok(loaded.kiln);
+  assert.equal(loaded.startStation('paint'), false);
+  loaded.tick(12);
+  const firedAgain = SculptureChallenge.restore(loaded.serialize());
+  assert.equal(firedAgain.submit().paint, 100);
+});
+
+test('上色后能回雕刻台，切除着色坯体后可以补画', () => {
+  const c = shaped(challenge(3, 0));
+  c.piece.pixels = c.target.slice();
+  assert.equal(c.startStation('carve'), true);
+  c.beginStroke();
+  const i = c.target.findIndex(v => v > 1);
+  const x = i % SIZE + .5, y = Math.floor(i / SIZE) + .5;
+  assert.equal(c.stroke(x,y,x,y,2,'cut',0), true);
+  assert.equal(c.finishStroke(), true);
+  assert.ok(c.paintCoverage < 1);
+  assert.equal(c.undo(), true);
+  assert.equal(c.paintCoverage, 1);
+  assert.equal(c.startStation('paint'), true);
 });

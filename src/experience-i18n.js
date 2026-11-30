@@ -19,7 +19,7 @@ export const EXPERIENCE_EN={
  '来到陶溪川，在老厂房与创意市集间，给这段旅程添上一瓣粉色。':'Visit Taoxichuan and add a pink petal to your journey among old factories and creative markets.',
  '高烟囱旁的红砖厂房亮起灯光。把粉彩花瓣贴画贴上瓷碗，集齐景德镇四件纪念。':'Red-brick factories light up beside tall chimneys. Apply the petal decal and collect all four Jingdezhen keepsakes.',
  '下一步 · {}':'Next · {}','🔒 暂不可用 · {}':'🔒 Not ready · {}','🔒 请先完成前置步骤':'🔒 Complete the required steps first',
- '作品已烧成，请前往交付台。':'The piece is fired. Head to the delivery counter.','作品已上色；重新塑形需领取新瓷泥。':'The piece is painted. Collect fresh clay to reshape it.',
+ '作品已烧成，请前往交付台。':'The piece is fired. Head to the delivery counter.','作品正在烧制，请返回窑炉。':'The piece is firing. Return to the kiln.',
  '请先到塑形台完成制胚。':'Shape the clay at the wheel first.','请先到彩绘台完成上色。':'Paint your piece at the painting bench first.',
  '再揉一块好瓷泥。':'Time for a fresh lump of clay.','慢慢推压，轮廓会更圆润。':'Slow, gentle shaping makes a smoother silhouette.','细节里藏着手艺。':'Craft lives in the little details.',
  '给它添一抹釉色。':'A little glaze colour would look lovely.','让窑火慢慢成就它。':'Let the kiln work its magic.','这件作品可以交付了。':'This piece is ready for delivery.','下一站会有什么新的灵感呢？':'What inspiration awaits at the next workshop?',

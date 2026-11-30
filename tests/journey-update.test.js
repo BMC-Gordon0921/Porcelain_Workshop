@@ -20,7 +20,9 @@ function prepareTutorial(c){
  carveStroke(c);
  // v1.2.5：教学在雕刻和入窑之间多了一步上色，单色釉单不画纹样进不了窑。
  paintStroke(c);
+ c.beginStroke();
  paintTarget(c);
+ c.finishStroke();
 }
 test('tutorial requires real ordered actions, persists, and undo no longer rewinds teaching',()=>{
  let c=new SculptureChallenge();assert.equal(c.collectClay(),false);assert.equal(c.tutorial.step,'move');
@@ -91,4 +93,28 @@ test('three minimum passes fund a decal without efficiency or kiln bonuses',()=>
 test('manual carousel selection wraps and cancels an in-progress fade',()=>{
  const c=new HeroPlayback(4);c.tick(5.1);c.show(-1);assert.equal(c.index,3);assert.equal(c.opacity,1);assert.equal(c.fade,null);
  c.tick(4.99);assert.equal(c.index,3);c.show(4);assert.equal(c.index,0);assert.equal(c.idle,0);
+});
+
+test('体验课按 60% 纹样覆盖推进，撤销重做与旧档使用相同判定',()=>{
+ const c=new SculptureChallenge();
+ c.advanceTutorial('move');c.collectClay();
+ wheelStroke(c);carveStroke(c);paintStroke(c);
+ assert.equal(c.tutorial.step,'paint');
+ assert.equal(c.fire(),false);
+ const old=c.serialize();
+ old.tutorial.step='kiln';
+ assert.equal(SculptureChallenge.restore(old).tutorial.step,'paint');
+
+ // 五个相邻像素可以用三笔精确达到门槛。
+ c.target.fill(0);c.piece.pixels.fill(0);
+ for(let x=50;x<55;x++){c.target[50*SIZE+x]=c.paintMaterial;c.piece.pixels[50*SIZE+x]=1;}
+ for(let x=50;x<53;x++){
+  c.beginStroke();c.stroke(x+.5,50.5,x+.5,50.5,.4,'paint',c.paintMaterial);c.finishStroke();
+ }
+ assert.equal(c.paintCoverage,.6);
+ assert.equal(c.nextStation(),'kiln');
+ assert.equal(c.undo(),true);
+ assert.equal(c.nextStation(),'paint');
+ assert.equal(c.redo(),true);
+ assert.equal(c.nextStation(),'kiln');
 });

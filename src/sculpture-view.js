@@ -1,5 +1,5 @@
 import {canvasPoint,containedCanvasPoint} from './platform/canvas-metrics.js';
-import {SIZE,PALETTE,KILN_HEX,clayEdge,shapeHit} from './sculpture.js';
+import {SIZE,PALETTE,KILN_HEX,clayEdge,applyPaintShape} from './sculpture.js';
 import {V12} from './assets/data/v12.js';
 // 画布上的颜色一律从 art-direction.css 的令牌读取，避免在 JS 里再抄一份调色板。
 let toneCache=null;
@@ -132,7 +132,7 @@ export function loupeSample(x,y,w,h){
  return {size,left:x-size/2,top:y-size/2};
 }
 export function attachEditor(canvas,challenge,{mode='cut',defaultColor=2,loupe=null,zoomChip=null,onChange=()=>{},onFinish=()=>{},onHint=()=>{},canInteract=()=>true,defaults={}}={}){
- const tool=mode;let shape=null;let color=Number.isFinite(defaultColor)?defaultColor:2,radius=mode==='push'?V12.handRadius.default:mode==='paint'||mode==='glaze'?5:4,dragging=false,last=null,origin=null,strokeBase=null,cursor=null,grab=null,pointerId=null,touchStroke=false,panning=null,rafId=0,target=null,eased=null;
+ const tool=mode;let shape=null,previewPixels=null;let color=Number.isFinite(defaultColor)?defaultColor:2,radius=mode==='push'?V12.handRadius.default:mode==='paint'||mode==='glaze'?5:4,dragging=false,last=null,origin=null,strokeBase=null,cursor=null,grab=null,pointerId=null,touchStroke=false,panning=null,rafId=0,target=null,eased=null;
  // 参考线默认开：没有参考轮廓时上色只能凭记忆，E028 的上色分就是这样掉下去的。
  const options={guides:true,symmetric:true,protect:false,line:false,mirror:false,...defaults};
  // 视野：z 是放大倍率，(x,y) 是视口左上角在模型坐标（0–112）里的位置。滚轮放大、右键平移。
@@ -151,7 +151,7 @@ export function attachEditor(canvas,challenge,{mode='cut',defaultColor=2,loupe=n
   loupe.dataset.visible='';
  }
  function resetView(){view.z=1;view.x=0;view.y=0;syncChip();render();}
- function render(){drawSculpture(canvas,challenge.piece.pixels,{cursor,grid:true,target:options.guides?challenge.target:null,line:dragging&&(options.line||shape)?{from:origin,to:last}:null,view,glaze:challenge.piece.glaze,glazeLevel:challenge.stationLevel('glaze'),variant:challenge.kilnResult?.variant});canvas.dataset.edits=String(challenge.edits);canvas.dataset.guides=String(options.guides);canvas.dataset.zoom=view.z.toFixed(2);canvas.dataset.view=view.x.toFixed(1)+','+view.y.toFixed(1);canvas.dataset.glazeLevel=String(challenge.stationLevel('glaze'));renderLoupe();}
+ function render(){drawSculpture(canvas,previewPixels??challenge.piece.pixels,{cursor,grid:true,target:options.guides?challenge.target:null,line:dragging&&(options.line||shape)?{from:origin,to:last}:null,view,glaze:challenge.piece.glaze,glazeLevel:challenge.stationLevel('glaze'),variant:challenge.kilnResult?.variant});canvas.dataset.edits=String(challenge.edits);canvas.dataset.guides=String(options.guides);canvas.dataset.zoom=view.z.toFixed(2);canvas.dataset.view=view.x.toFixed(1)+','+view.y.toFixed(1);canvas.dataset.glazeLevel=String(challenge.stationLevel('glaze'));renderLoupe();}
  // 指针事件比显示器刷新快得多，全部合并到一帧里重绘，慢速拖动不再一顿一顿。
  const queue=()=>{if(!rafId)rafId=requestAnimationFrame(()=>{rafId=0;render();});};
  // 推压时手下的泥按缓动追指针：微调不再一格一格跳，松手前对齐到真实位置。
@@ -161,14 +161,11 @@ export function attachEditor(canvas,challenge,{mode='cut',defaultColor=2,loupe=n
  canvas.addEventListener('pointerdown',e=>{if(!canInteract())return;if(e.button===2&&view.z>1){e.preventDefault();panning={id:e.pointerId,x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};canvas.setPointerCapture(e.pointerId);return;}if(e.button!==0||!e.isPrimary||pointerId!==null)return;e.preventDefault();last=pos(e);if(!last.inside)return;grab=tool==='push'?clayEdge(challenge.piece.pixels,last.x,last.y,radius,10):null;pointerId=e.pointerId;touchStroke=e.pointerType==='touch';canvas.setPointerCapture(pointerId);dragging=true;origin={...last};eased={...last};target=null;strokeBase=challenge.piece.pixels.slice();if(shape){hover(last);render();return;}challenge.beginStroke();if(tool!=='push')apply(last);hover(last);render();});
  const previewShape=point=>{
    if(!shape||!strokeBase||!origin)return;
-   challenge.piece.pixels.set(strokeBase);
-   const hit=shapeHit(shape,origin,point,{color,radius,mirror:options.mirror,repeat:options.repeat});
-   if(!hit)return;
-   const pixels=challenge.piece.pixels;
-   for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){const i=y*SIZE+x;if(!pixels[i])continue;if(hit(x,y)||(options.mirror&&hit(SIZE-1-x,y)))pixels[i]=color;}
+   previewPixels=strokeBase.slice();
+   applyPaintShape(previewPixels,shape,origin,point,{color,radius,mirror:options.mirror,repeat:options.repeat,level:challenge.stationLevel('paint')});
   };
  canvas.addEventListener('pointermove',e=>{if(panning&&e.pointerId===panning.id){const a=canvasPoint(canvas,panning.x,panning.y),b=canvasPoint(canvas,e.clientX,e.clientY),k=SIZE/(b.w||1)/view.z;view.x=panning.vx-(b.x-a.x)*k;view.y=panning.vy-(b.y-a.y)*k;clampView();queue();return;}if(!canInteract()||(pointerId!==null&&e.pointerId!==pointerId))return;const p=pos(e);if(dragging){if(tool==='push'){target=p;if(eased===null)eased={...p};if(!rafId)rafId=requestAnimationFrame(step);return;}if(shape){last=p;previewShape(p);hover(p);queue();return;}apply(p);}if(p.inside||dragging)hover(p);else cursor=null;queue();});
- const finish=event=>{if(panning&&(!event||event.pointerId===panning.id)){if(canvas.hasPointerCapture(panning.id))canvas.releasePointerCapture(panning.id);panning=null;if(pointerId===null)return;}if(pointerId===null||(event&&event.pointerId!==pointerId))return;const id=pointerId,hadStroke=dragging,endPoint=last;cancelAnimationFrame(rafId);rafId=0;if(hadStroke&&tool==='push'&&target)apply(target);pointerId=null;dragging=false;last=null;target=null;eased=null;touchStroke=false;if(hadStroke){if(shape&&strokeBase)challenge.piece.pixels.set(strokeBase);if(shape){if(challenge.paintShape(shape,origin,endPoint??origin,{color,radius,mirror:options.mirror,repeat:options.repeat}))onChange();}else challenge.finishStroke();}if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);if(hadStroke)onFinish();render();};
+ const finish=event=>{if(panning&&(!event||event.pointerId===panning.id)){if(canvas.hasPointerCapture(panning.id))canvas.releasePointerCapture(panning.id);panning=null;if(pointerId===null)return;}if(pointerId===null||(event&&event.pointerId!==pointerId))return;const id=pointerId,hadStroke=dragging;cancelAnimationFrame(rafId);rafId=0;if(hadStroke&&tool==='push'&&target)apply(target);pointerId=null;dragging=false;last=null;target=null;eased=null;touchStroke=false;if(hadStroke){previewPixels=null;if(shape){if(event?.type==='pointerup'&&challenge.paintShape(shape,origin,pos(event),{color,radius,mirror:options.mirror,repeat:options.repeat}))onChange();}else challenge.finishStroke();}if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);if(hadStroke)onFinish();render();};
  canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);canvas.addEventListener('pointerleave',()=>{if(!dragging&&!panning){cursor=null;render();}});
  canvas.addEventListener('wheel',e=>{if(!canInteract())return;e.preventDefault();const {x,y}=sample(e),mx=view.x+x/view.z,my=view.y+y/view.z;view.z=Math.max(1,Math.min(ZOOM_MAX,view.z*Math.exp(-e.deltaY*.0018)));view.x=mx-x/view.z;view.y=my-y/view.z;clampView();syncChip();queue();},{passive:false});
  canvas.addEventListener('contextmenu',e=>{if(view.z>1)e.preventDefault();});

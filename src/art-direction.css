@@ -968,3 +968,5 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 /* 九枚工具芯片要在一屏里放得下：3 列等宽，第三排才不会被面板裁掉 */
 [data-panel="editor"] .editor-tools .paint-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 [data-panel="editor"] .editor-tools .paint-tool{padding:4px 6px;justify-content:center;text-align:center}
+
+#paint-coverage{display:block;grid-column:1 / -1;font-size:12px;line-height:1.3}

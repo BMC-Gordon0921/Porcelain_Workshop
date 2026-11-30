@@ -3,7 +3,7 @@
 // 形状栅格化是否落在该落的地方、以及「一次拖拽 = 一次可撤销的笔画」。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge, SIZE, shapeHit} from '../src/sculpture.js';
+import {SculptureChallenge, SIZE, shapeHit, applyPaintShape} from '../src/sculpture.js';
 import {PAINT_TOOLS, paintToolTier, STAMP_MOTIFS} from '../src/assets/data/paint-tools.js';
 import {UPGRADE_COSTS} from '../src/workshop.js';
 import {V12} from '../src/assets/data/v12.js';
@@ -113,4 +113,17 @@ test('烧成之后不许再画', () => {
   c.tick(60);
   assert.equal(c.startStation('paint'), false, '烧成即定稿');
   assert.equal(c.paintShape('rect', {x: 34, y: 30}, {x: 78, y: 52}, {color: c.paintMaterial}), false);
+});
+
+test('几何预览在独立缓冲区绘制，提交使用相同的瓷白擦除结果',()=>{
+ const c=shaped();
+ const from={x:53,y:45},to={x:60,y:53};
+ assert.equal(c.paintShape('rect',from,to,{color:c.paintMaterial}),true);
+ const preview=c.piece.pixels.slice();
+ const coverage=c.paintCoverage;
+ assert.equal(applyPaintShape(preview,'rect',from,to,{color:1,level:1}),true);
+ assert.equal(c.paintCoverage,coverage);
+ assert.notDeepEqual(preview,c.piece.pixels);
+ assert.equal(c.paintShape('rect',from,to,{color:1}),true);
+ assert.deepEqual(c.piece.pixels,preview);
 });
