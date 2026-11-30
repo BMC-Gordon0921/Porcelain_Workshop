@@ -290,7 +290,7 @@ const moreMenu=$('more-menu'),moreButton=$('more-button');
 let moreOpen=false;
 function setMoreMenu(open){if(open===moreOpen)return;moreOpen=open;moreButton.setAttribute('aria-expanded',String(open));if(open)openOverlay(moreMenu);else closeOverlay(moreMenu);}
 moreButton.onclick=()=>setMoreMenu(!moreOpen);
-moreMenu.addEventListener('click',event=>{if(event.target.closest('#settings-button,#help-button,#rotate-button,#replay-tutorial'))setMoreMenu(false);});
+moreMenu.addEventListener('click',event=>{if(event.target.closest('#settings-button,#help-button,#rotate-button,#replay-tutorial,#redeem-button'))setMoreMenu(false);});
 document.addEventListener('click',event=>{if(!event.target.closest('.top-actions'))setMoreMenu(false);});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&moreOpen){setMoreMenu(false);event.stopPropagation();}},true);
 const CHANGELOG_SEEN_KEY='terra-changelog-seen';
@@ -340,13 +340,12 @@ function openEditor(station){
  if(nearest?.id!==station)return;
  if(!state.hasClay){toast('请先到取泥台领取瓷泥。','deny');return;}
  const lock=state.stationLock(station);
- if(lock){toast({clay:'先到取泥台领取瓷泥。',fired:'瓷器已经烧成，不能再改变造型；可以去上色台补绘。',refired:'釉上彩已复烧定色，请前往交付台。',onglaze:'这一单是釉上彩：先入窑烧成，再在瓷器上画。',painted:'已经上色，若想改形状，请领取新瓷泥重新制胚。',shape:'先到塑形台完成制胚，再上色。'}[lock]||state.tutorialStep?.copy||'这一步还不能进行。','deny');return;}
+ if(lock){toast({clay:'先到取泥台领取瓷泥。',fired:'瓷器已经烧成，请前往交付台。',painted:'已经上色，若想改形状，请领取新瓷泥重新制胚。',shape:'先到塑形台完成制胚，再上色。'}[lock]||state.tutorialStep?.copy||'这一步还不能进行。','deny');return;}
  if(!state.startStation(station))return;
  const setup={wheel:{mode:'push',name:'粗塑成形',title:'用双手推压瓷泥',description:'沿参考轮廓推压或拉伸瓷泥，做出器形。',tool:'✋ 推压瓷泥 · 宽手掌',min:V12.handRadius.min,max:V12.handRadius.max,size:V12.handRadius.default,note:'这里只能推压塑形，现有颜色会随瓷泥一起移动。雕刻和上色请去对应工作台。'},carve:{mode:'cut',name:'细节雕刻',title:'刻去多余的瓷泥',description:'拖动刻刀去除多余瓷泥，对照右侧图片修整轮廓。刻多了可以撤销。',tool:'✂ 雕刻 · 刻刀',min:1,max:14,size:4,note:'这里只能去除瓷泥。推压造型请去塑形台，绘制颜色请去上色台。'},paint:{mode:'paint',name:'手绘上色',title:'给瓷坯上色',description:'选择颜色，在瓷器表面拖动画笔。上色只改变颜色，不改变轮廓。',tool:'● 上色 · 画笔',min:1,max:16,size:5,note:'这里只能绘画。切去瓷泥请去雕刻台，改变造型请去塑形台。'}}[station];
  // 一级泥是竖长泥柱：这条提示放右栏折叠区，不进上方描述。
  if(station==='wheel'&&state.stationLevel('clay')<=1)setup.note='一级泥是竖长泥柱：先从两边往外推，把器形推出来；单边定形之后再开对称。'+setup.note;
- // 釉上彩：同一张上色台，第二次进来是画在烧成的釉面上（生坯阶段进不来，见 stationLock）。
- if(station==='paint'&&state.fired){setup.title='在烧成的釉面上画釉上彩';setup.description='瓷器已经烧过一次，釉面定住了。选釉上朱红或翠绿画出纹样，画完还要再入窑复烧，颜色才算烧住。';setup.tool='● 釉上彩 · 细笔';}
+ // 上色台只有一次：烧成之后不再开（stationLock 的 fired 挡在前面）。
  const p=state.preset;
  // 色板 = 这一单目标里真正出现的材料：任一笔都画得出来，也不会给出目标里没有的颜色。
  const palette=station==='paint'?paletteForTarget(state.target):[];
@@ -404,7 +403,7 @@ function openKiln(){
   const action=state.kilnAction;
   if(action.kind==='done'){closeTask();return;}
   if(!action.enabled){toast(action.reason||'这一步还不能进行。','deny');return;}
-  const started=action.kind==='refire'?state.refire():state.fire();
+  const started=state.fire();
   if(!started){toast(state.kilnAction.reason||'这一步还不能进行。','deny');updateKiln();return;}
   releaseStoke();sound('fire');save();updateKiln();$('stoke-button').focus({preventScroll:true});
  };
@@ -418,7 +417,6 @@ function openKiln(){
  stoke.onblur=()=>{changeStoke('enter',false);};
  mountStationInfo('kiln');mountRefire();updateKiln();
 }
-// 釉上彩复烧（工序必需）：和窑变不是一条路 —— 不选框、不换色、不掷骰子，只把釉上彩烧定在釉面上。
 // 窑变（v1.2）：第一次烧完才出现。每件最多两次，第二次 0 币、火候带收窄，只改外观不改分数。
 function mountRefire(){
  const host=document.querySelector('.kiln-control');if(!host)return;
@@ -467,15 +465,15 @@ function updateKiln(){
  $('stoke-button').classList.toggle('active',!!k?.stoking);
  $('stoke-button').textContent=k?.stoking?'鼓风中… · 松开':touchUI()?'按住鼓风':'按住鼓风 · 空格';
  const fire=$('fire-button'),action=state.kilnAction;$('stoke-button').hidden=!k;fire.hidden=!!k;fire.disabled=!!k||!action.enabled;fire.textContent=action.label;fire.classList.toggle('is-blocked',action.kind==='blocked');
- if(result&&!state.refirePending)fire.focus();
+ if(result)fire.focus();
  mountRefire();
 }
 function openReview(){if(!tutorialGate('serve'))return;
- if(nearest?.id!=='serve')return;if(!state.canWork){openJourney();return;}if(!state.hasClay){toast('先带上你制作的瓷器，再到这里评分。','deny');return;}if(!state.hasShape||!state.preFireReady){toast(state.pendingPreFire==='underglaze'?'请先到上色台完成釉下彩，再烧制提交。':'请先到塑形台完成制胚，再烧制提交。');return;}
- taskShell('review',`${state.sceneInfo.name} · 第 ${state.level+1} 关`,'看看这件作品吧',(state.craft==='monochrome'?'这一单是单色釉：只用一种釉色，把纹样画一遍；釉由窑炉自动施。评分由形状 65% 和上色 35% 组成。':state.craft==='onglaze'?'这一单是釉上彩：先烧成釉面，画完釉上彩再入窑复烧定色。评分由形状 65% 和上色 35% 组成。':'评分由形状 65% 和上色 35% 组成。')+'达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。',`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
+ if(nearest?.id!=='serve')return;if(!state.canWork){openJourney();return;}if(!state.hasClay){toast('先带上你制作的瓷器，再到这里评分。','deny');return;}if(!state.hasShape||!state.preFireReady){toast(state.pendingPreFire==='underglaze'?'请先到上色台完成上色，再烧制提交。':'请先到塑形台完成制胚，再烧制提交。');return;}
+ taskShell('review',`${state.sceneInfo.name} · 第 ${state.level+1} 关`,'看看这件作品吧',(state.craft==='monochrome'?'这一单是单色釉：只用一种颜色，把纹样画一遍；釉由窑炉自动施。评分由形状 65% 和上色 35% 组成。':'评分由形状 65% 和上色 35% 组成。')+'达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。',`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
  $('keep-working').onclick=closeTask;$('confirm-review').onclick=submit;
  if(state.canRefire()){const note=document.createElement('p');note.className='kiln-note';note.textContent='还想试窑变：回窑炉再烧一次即可，只改釉色、不动分数。';document.querySelector('.review-pair')?.after(note);}
- if(!state.canSubmit){$('confirm-review').disabled=true;$('confirm-review').textContent=state.kiln?'请先完成烧制':state.refirePending?'请先到窑炉复烧定色':'请先到窑炉烧制';}
+ if(!state.canSubmit){$('confirm-review').disabled=true;$('confirm-review').textContent=state.kiln?'请先完成烧制':'请先到窑炉烧制';}
  mountStationInfo('serve');
 }
 function submit(){
@@ -681,7 +679,7 @@ function requestNewGame(){
  $('cancel-new').onclick=closeTask;$('confirm-new').onclick=()=>{state=new SculptureChallenge();started=true;closeOverlay($('welcome'));updateUI();opening.show(true);started=false;closeTask();};
 }
 function confetti(){for(let i=0;i<25;i++){const e=document.createElement('div');e.className='confetti';e.style.cssText=`left:60%;top:40%;background:${['#315fa9','#e1bc76','#d5a0ba'][i%3]};--dx:${Math.cos(i*2.4)*(100+i*7)}px;--dy:${140+Math.sin(i*7)*140}px;animation-delay:${i*.02}s`;$('app').append(e);setTimeout(()=>e.remove(),3000);}}
-function stationMessage(id){return {clay:'领取完整瓷泥',wheel:'推压瓷泥，调整形状',carve:'用刻刀去除多余瓷泥',paint:state.fired?(state.refirePending?'在釉面上画釉上彩':'烧成后补绘釉上彩'):'选择颜色，亲手绘制',kiln:state.refirePending?'复烧定色 · 把釉上彩烧住':state.kilnResult?'查看火候结果':state.kiln?'继续烧制瓷器':(touchUI()?'烧制瓷器 · 按住鼓风':'烧制瓷器 · 按住空格鼓风'),serve:state.refirePending?'复烧之后才能交付':state.canWork?'提交作品并评分':'购买贴画与制作成品',cabinet:'整理本站展示柜'}[id];}
+function stationMessage(id){return {clay:'领取完整瓷泥',wheel:'推压瓷泥，调整形状',carve:'用刻刀去除多余瓷泥',paint:'选择颜色，亲手绘制',kiln:state.kilnResult?'查看火候结果':state.kiln?'继续烧制瓷器':(touchUI()?'烧制瓷器 · 按住鼓风':'烧制瓷器 · 按住空格鼓风'),serve:state.canWork?'提交作品并评分':'购买贴画与制作成品',cabinet:'整理本站展示柜'}[id];}
 function bindBrushSize(slider, editor) {
  bindRotatedRange(slider,()=>{
   editor.setRadius(slider.value);

@@ -1,9 +1,11 @@
-// 工序（shape / underglaze / glaze / onglaze）作为单一入口的验收：
-// 每一步的完成判定、按工序派生的下一站、单色釉也要上色（v1.2.5）、釉层的存读与撤销。
+// 工序（shape / underglaze / onglaze）作为单一入口的验收：
+// v1.2.6 起三类工艺的工序表一致（制胚 + 一道釉下彩，没有复烧），这里覆盖每一步的完成判定、
+// 按工序派生的下一站、单色釉也要上色（v1.2.5）、釉层的存读与撤销。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SculptureChallenge, SIZE, compareSculpture, packMask, unpackMask} from '../src/sculpture.js';
 import {craftOf, stepsOf} from '../src/assets/data/orders.js';
+import {materialIndexOf} from '../src/assets/data/materials.js';
 
 // 换到指定的一单：constructor 只接 {tutorial}，其余靠 scene/level 定位。
 const challenge = (scene = 0, level = 0) => {
@@ -46,9 +48,8 @@ test('每单的工序表与 craftOf 一致，三站顺序由工序派生', () =>
     assert.equal(c.craft, craft, `${c.preset.id} 的工艺`);
     assert.equal(c.craft, craftOf(c.preset.id));
     assert.deepEqual(c.steps, stepsOf(c.preset.id).map((s) => s.step));
-    assert.deepEqual(c.steps, craft === 'onglaze'
-      ? ['shape', 'onglaze']
-      : ['shape', 'underglaze']);
+    // v1.2.6 取消复烧：三类工艺的工序表完全一致，都是「制胚 + 一道釉下彩」。
+    assert.deepEqual(c.steps, ['shape', 'underglaze']);
   }
   // v1.2.5 起单色釉单也要先画一遍纹样：制胚完的下一站是上色台，不是窑炉。
   const mono = challenge(0, 0);
@@ -157,45 +158,33 @@ test('撤销能回退釉层，坏的掩模只回落成全 0', () => {
   assert.equal(unpackMask(undefined, SIZE * SIZE).some((v) => v > 0), false);
 });
 
-test('釉上彩单：先烧成釉面，画完釉上彩再复烧定色才能交付', () => {
+test('釉上彩单：双彩归釉下彩一道工序，画完一次烧成即可交付', () => {
   const c = challenge(3, 0);
   assert.equal(c.craft, 'onglaze');
-  assert.deepEqual(c.steps, ['shape', 'onglaze']);
+  assert.deepEqual(c.steps, ['shape', 'underglaze']);
+  // v1.2.6：朱红/翠绿改登记为釉下彩材料，双彩仍在，只是同一次画完；主色笔刷与釉下彩单一样是钴料。
+  assert.deepEqual([...c.stepColors('underglaze')].sort(), [7, 8], '朱砂/翠绿归到釉下彩这一道工序');
+  assert.equal(c.paintMaterial, materialIndexOf('ug-cobalt'));
   shaped(c);
-  assert.equal(c.preFireReady, true, '窑前只要形制：釉层并入窑炉自动上釉');
+  assert.equal(c.preFireReady, false, '窑前要把双彩画完');
+  assert.equal(c.fire(), false, '没画双彩不能入窑');
+  assert.equal(c.kilnAction.kind, 'blocked');
+  assert.equal(c.kilnAction.reason, '请先到上色台完成上色。');
+  assert.equal(c.nextStation(), 'paint');
+  assert.equal(c.stationAccess('kiln').allowed, false);
+  assert.equal(c.stationAccess('kiln').next, 'paint');
+  // 双彩一次画完，然后一次烧成就能交付。
+  c.piece.pixels = c.target.slice();
+  assert.equal(c.preFireReady, true);
+  assert.equal(c.kilnAction.kind, 'fire');
   assert.equal(c.fire(), true);
   c.tick(60);
   assert.equal(c.fired, true);
-  assert.equal(c.refirePending, true, '烧成后还差釉上彩这一步');
-  assert.equal(c.canSubmit, false, '复烧前不许交付');
-  // 回归：首烧一完成按钮就变「开始复烧」，玩家点了 refire() 返回 false 且毫无提示 = 复烧卡死。
-  assert.equal(c.kilnAction.kind, 'blocked', '还没画釉上彩，按钮不能是「开始复烧」');
-  assert.equal(c.kilnAction.label, '待釉上彩');
-  assert.equal(c.kilnAction.enabled, false);
-  assert.equal(c.nextStation(), 'paint', '首烧之后下一站是上色台：釉上彩画在烧成的器上');
-  assert.equal(c.stationAccess('serve').allowed, false);
-  assert.equal(c.stationAccess('serve').next, 'paint');
-  // 窑变是另一条路（免费换釉色），釉上彩单不走它。
-  assert.equal(c.canRefire(), false);
-
-  // 釉上彩画在烧成的器上：上色台此时才允许进入。
-  assert.equal(c.startStation('paint'), true);
-  c.beginStroke();
-  assert.equal(c.stroke(46, 52, 58, 52, 4, 'paint', c.paintMaterial), true);
-  c.finishStroke();
-  c.endStation();
-  assert.deepEqual([...c.stepColors('onglaze')].sort(), [7, 8], '釉上彩步只认釉上彩颜料');
-  c.piece.pixels = c.target.slice();
-  assert.equal(c.canCraftRefire(), true);
-  assert.equal(c.refire(), true);
-  c.tick(60);
-  assert.equal(c.refirePending, false);
-  assert.equal(c.kilnResult.refired, true);
-  assert.equal(c.kilnResult.variant, null, '工序复烧不摇窑变');
-  assert.equal(c.stationAccess('paint').allowed, false, '复烧后釉上彩定色，不能再改画');
-  assert.equal(c.kilnAction.kind, 'done', '复烧完成后按钮才是「完成 · 返回工坊」');
+  assert.equal(c.kilnAction.kind, 'done', '一次烧成后按钮就是「完成 · 返回工坊」');
   assert.equal(c.canSubmit, true);
+  assert.equal(c.canRefire(), true, '多余的第二次入窑只走窑变');
   const result = c.submit();
   assert.equal(result.valid, true);
-  assert.equal(result.layers.onglaze, 100);
+  assert.equal(result.layers.underglaze, 100, '双彩算在釉下彩这一层');
+  assert.equal(result.layers.onglaze, null, 'v1.2.6 起没有独立的釉上彩层');
 });

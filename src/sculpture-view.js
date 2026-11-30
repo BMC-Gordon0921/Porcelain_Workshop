@@ -21,9 +21,9 @@ function outsideScrim(target){
 }
 // 每帧都新建 canvas + ImageData 会在慢速拖动时掉帧，两个槽位复用（0=彩色层，1=投影层）。
 let scratch=null;const scratchSlots=()=>scratch||(scratch=[0,1].map(()=>{const c=document.createElement('canvas');c.width=c.height=SIZE;return {c,img:c.getContext('2d').createImageData(SIZE,SIZE)};}));
-// 釉层不另开渲染管线：只在取色那一层把「瓷白 + 同位置有釉」换成釉料的颜色。
-// 已经画上彩的像素保持颜料色（釉下彩画在釉层下面），透明釉就是本站釉色那一号，只是名字不同。
-function layer(pixels,flatColor,slot=0,colors=null,glaze=null){const {c,img}=scratchSlots()[slot],ctx=c.getContext('2d');img.data.fill(0);for(let i=0;i<pixels.length;i++){const v=pixels[i];if(!v)continue;const look=v===1&&glaze&&glaze[i]?glaze[i]:v;const color=flatColor||(colors?colors[look]:PALETTE[look]);if(!color)continue;const n=parseInt(color.slice(1),16);img.data[i*4]=n>>16;img.data[i*4+1]=(n>>8)&255;img.data[i*4+2]=n&255;img.data[i*4+3]=255;}ctx.putImageData(img,0,0);return c;}
+// v1.2.6：釉色一律不上器身 —— 釉层只是后台掩模（开窑成色/倍率用），画面上永远是瓷白 + 彩绘。
+// 之前这里把「瓷白 + 同位置有釉」换成釉料颜色，铜红釉整器变红，同色系的彩绘就看不见了。
+function layer(pixels,flatColor,slot=0,colors=null){const {c,img}=scratchSlots()[slot],ctx=c.getContext('2d');img.data.fill(0);for(let i=0;i<pixels.length;i++){const v=pixels[i];if(!v)continue;const look=v;const color=flatColor||(colors?colors[look]:PALETTE[look]);if(!color)continue;const n=parseInt(color.slice(1),16);img.data[i*4]=n>>16;img.data[i*4+1]=(n>>8)&255;img.data[i*4+2]=n&255;img.data[i*4+3]=255;}ctx.putImageData(img,0,0);return c;}
 // 施釉台三档「釉面更匀净」不是文案：挂过釉的地方压两层柔光，釉面看起来更像玻璃。
 // 只留在挂过釉的像素上（destination-in 一次合掉），不缓存 —— 釉层是就地改写的 Uint8Array，缓存键不可靠。
 function sheenLayer(glaze){
@@ -50,7 +50,7 @@ export function drawSculpture(canvas,pixels,{cursor=null,grid=false,target=null,
  if(background){const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,t.board0);bg.addColorStop(1,t.board1);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);}
  if(grid){ctx.strokeStyle='#aa977315';ctx.lineWidth=1;for(let i=0;i<=16;i++){const p=i*w/16;ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,h);ctx.moveTo(0,p);ctx.lineTo(w,p);ctx.stroke();}}
  ctx.imageSmoothingEnabled=false;
- const depth=layer(pixels,t.ink,1);ctx.save();ctx.globalAlpha=.3;ctx.shadowColor=t.ink;ctx.shadowBlur=w*.03;ctx.shadowOffsetY=w*.018;ctx.drawImage(depth,w*.009,w*.013,w,h);ctx.restore();ctx.drawImage(layer(pixels,null,0,colors,glaze),0,0,w,h);
+ const depth=layer(pixels,t.ink,1);ctx.save();ctx.globalAlpha=.3;ctx.shadowColor=t.ink;ctx.shadowBlur=w*.03;ctx.shadowOffsetY=w*.018;ctx.drawImage(depth,w*.009,w*.013,w,h);ctx.restore();ctx.drawImage(layer(pixels,null,0,colors),0,0,w,h);
  // 三档起才有釉面柔光：一档是哑光生釉，二档匀了，三档才有这层反光。
  if(glaze&&glazeLevel>=3){ctx.save();ctx.globalAlpha=.5;ctx.imageSmoothingEnabled=true;ctx.drawImage(sheenLayer(glaze),0,0,w,h);ctx.restore();}
  if(target){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(outsideScrim(target),0,0,w,h);ctx.restore();}

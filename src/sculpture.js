@@ -497,11 +497,8 @@ export class SculptureChallenge {
   if(!this.hasClay)return deny('请先到取泥台领取瓷泥。','clay');
   // v1.2.4 施釉并进窑炉：不再有施釉台，入窑时自动按本单釉料整器满釉。
   if(['wheel','carve','paint'].includes(id)){
-   // 釉上彩单的彩绘工序排在第一次烧成之后：烧成前先入窑，别让玩家在生坯上画釉上彩。
-   if(id==='paint'&&this.refireRequired&&!this.kilnResult)return deny('这一单是釉上彩：先入窑烧成，再在瓷器上画。','kiln');
    const lock=this.stationLock(id);
    if(lock==='fired')return deny('作品已烧成，请前往交付台。','serve');
-   if(lock==='refired')return deny('釉上彩已复烧定色，请前往交付台。','serve');
    if(lock==='painted')return deny('作品已上色；重新塑形需领取新瓷泥。','clay');
    if(lock==='shape')return deny('请先到塑形台完成制胚。','wheel');
   }
@@ -509,11 +506,8 @@ export class SculptureChallenge {
    if(!this.hasShape)return deny('请先到塑形台完成制胚。','wheel');
    // 提示指向真正缺的那一步，不再笼统地说「先彩绘」。
    const missing=this.pendingStep;
-   if(missing==='underglaze')return deny('请先到上色台完成釉下彩。','paint');
+   if(missing==='underglaze')return deny('请先到上色台完成上色。','paint');
    if(id==='serve'&&!this.kilnResult)return deny('请先到窑炉完成烧制。','kiln');
-   if(missing==='onglaze')return deny('请先到上色台完成釉上彩。','paint');
-   // 釉上彩画完了也还不能交付：得再进一次窑把颜色烧住。
-   if(id==='serve'&&this.refirePending)return deny('请先到窑炉完成复烧定彩。','kiln');
   }
   return {allowed:true,reason:'按 F 开始操作',next:id};
  }
@@ -524,25 +518,19 @@ export class SculptureChallenge {
  stamps(scene){return this.results.filter(r=>r.scene===scene&&r.level<=ORDERS_PER_SCENE).length;}
  get sceneComplete(){return this.scenePassed===ORDERS_PER_SCENE;}
  get canWork(){return this.phase==='levels'||this.phase==='practice';}
- get canSubmit(){return this.canWork&&this.hasClay&&!!this.kilnResult&&!this.refirePending&&this.allowsStation('serve');}
- // 釉上彩（CRAFTS.onglaze.refire）要走两次窑：第一次烧成釉面，画完釉上彩再复烧定色才允许交付。
- get refireRequired(){return !!CRAFTS[this.craft].refire;}
- get refirePending(){return this.refireRequired&&!!this.kilnResult&&!this.kilnResult.refired;}
- // 窑炉面板唯一的按钮真源：界面只读这个，别再自己拼三态文案（v1.2.4 修掉「点了没反应」）。
- // kind: firing 烧制中 / fire 可首烧 / refire 可复烧 / blocked 差工序 / done 已烧成可走
+  get canSubmit(){return this.canWork&&this.hasClay&&!!this.kilnResult&&this.allowsStation('serve');}
+  // 窑炉面板唯一的按钮真源：界面只读这个，别再自己拼三态文案（v1.2.4 修掉「点了没反应」）。
+  // kind: firing 烧制中 / fire 可首烧 / blocked 差工序 / done 已烧成可走（v1.2.6 起没有复烧）
+  // kind: firing 烧制中 / fire 可首烧 / blocked 差工序 / done 已烧成可走（v1.2.6 起没有复烧）
  get kilnAction(){
   if(this.kiln)return {kind:'firing',label:'烧制中…',enabled:false,reason:''};
   if(!this.hasClay)return {kind:'blocked',label:'开始烧制',enabled:false,reason:'请先到取泥台领取瓷泥。'};
   if(!this.hasShape)return {kind:'blocked',label:'开始烧制',enabled:false,reason:'请先到塑形台完成制胚。'};
   if(!this.kilnResult){
    const missing=this.pendingPreFire;
-   if(missing)return {kind:'blocked',label:'开始烧制',enabled:false,reason:missing==='underglaze'?'请先到上色台完成釉下彩。':'还有装饰工序没做完。'};
+    if(missing)return {kind:'blocked',label:'开始烧制',enabled:false,reason:missing==='underglaze'?'请先到上色台完成上色。':'还有装饰工序没做完。'};
    return {kind:'fire',label:'开始烧制',enabled:true,reason:''};
   }
-  if(this.kilnResult.refired)return {kind:'done',label:'完成 · 返回工坊',enabled:true,reason:''};
-  // 釉上彩首烧后按钮不能立刻变「开始复烧」：得先在瓷器上画完，否则点了没有任何反应。
-  if(this.refireRequired&&!this.stepDone('onglaze'))return {kind:'blocked',label:'待釉上彩',enabled:false,reason:'先在瓷器上画完釉上彩，再回窑复烧定色。'};
-  if(this.refireRequired)return {kind:'refire',label:'开始复烧',enabled:true,reason:''};
   return {kind:'done',label:'完成 · 返回工坊',enabled:true,reason:''};
  }
  get canPurchase(){return this.phase==='ready'&&this.sceneComplete&&this.money>=V12.signTiers[0].price;}
@@ -570,8 +558,6 @@ export class SculptureChallenge {
   const paintStep=this.steps.find(s=>s==='underglaze'||s==='onglaze');
   // 体验课没有登记工艺，主色其实是本站釉色，归到本单唯一那道彩绘工序。
   if(step!==paintStep)return false;
-  // 釉上彩只认首烧之后画在釉面上的那一层：烧成前铺的底稿不算（工序顺序即玩法）。
-  if(this.refireRequired&&!this.kilnResult)return false;
   const palette=this.stepColors(step),p=this.piece.pixels;
   let expected=0,hit=0,own=0;
   for(let i=0;i<p.length;i++){const t=this.target[i];if(palette.has(t)){expected++;if(p[i]===t)hit++;}if(palette.has(p[i]))own++;}
@@ -587,8 +573,8 @@ export class SculptureChallenge {
   return cache[step]=set.size?set:new Set([this.paintMaterial]);
  }
  get pendingStep(){return this.steps.find(step=>!this.stepDone(step))||null;}
- // 窑火前的工序：釉上彩要等第一次烧成之后才画，不进 pre-fire。
- get preFireSteps(){return this.steps.filter(step=>step!=='onglaze');}
+ // 入窑前要过的工序：v1.2.6 起四类单都是 shape + underglaze，没有烧成后才画的工序了。
+ get preFireSteps(){return this.steps;}
  get pendingPreFire(){return this.preFireSteps.find(step=>!this.stepDone(step))||null;}
  get preFireReady(){return !this.pendingPreFire;}
  // 旧名字保留：入窑前的彩绘工序都画好了（1.2.5 起单色釉单也要画一遍，四类单都不再恒真）。
@@ -601,10 +587,8 @@ export class SculptureChallenge {
   if(!this.canWork||!STATION_TOOLS[station])return null;
   if(!this.allowsStation(station))return 'tutorial';
   if(!this.hasClay)return 'clay';
-  // 釉上彩单要等第一次烧成才开上色台；生坯阶段来这里只能先施釉。
-  if(station==='paint'&&this.refireRequired&&!this.kilnResult)return 'onglaze';
-  // 复烧定色之后釉面已经定型，也不能再往成品上画。
-  if(this.kilnResult)return station==='paint'?(this.kilnResult.refired?'refired':null):'fired';
+  // 烧成即定稿：出窑的这件已经定格，只能去交付台（v1.2.6 没有二次上色，也没有复烧）。
+  if(this.kilnResult)return 'fired';
   // 画过彩或施过釉之后再改器形会把纹样/釉层推歪：这两步之后只许往下走。
   if((this.decorated||this.hasGlaze)&&(station==='wheel'||station==='carve'))return 'painted';
   if(station==='paint'&&!this.hasShape)return 'shape';
@@ -702,13 +686,11 @@ export class SculptureChallenge {
   if(!this.canWork)return null;
   if(this.tutorialStep)return this.tutorial.step==='move'?'clay':this.tutorial.step;
   if(!this.hasClay)return 'clay';
-  // 按这一单的工序走：形制 →（釉下彩）→ 釉层 → 窑火 →（釉上彩）→ 交付。
+  // 工序：形制 → 上色 → 窑火 → 交付（v1.2.6 起只有这一条路）。
   const pending=this.pendingStep;
   if(pending==='shape')return 'wheel';
-  if(pending==='underglaze'||pending==='onglaze')return 'paint';
+  if(pending==='underglaze')return 'paint';
   if(!this.kilnResult)return 'kiln';
-  // 釉上彩画完之后还得再烧一次：这一趟去窑炉，不是交付台。
-  if(this.refirePending)return 'kiln';
   return 'serve';
  }
  fire(pace='normal',options={}){
@@ -722,18 +704,8 @@ export class SculptureChallenge {
   this.kiln={pace:pace==='fast'?'fast':'normal',design:this.preset.id,revision:this.piece.revision,pixels:this.piece.pixels.slice(),duration:FIRE_DURATION,remaining:FIRE_DURATION,heat:FIRE_START_HEAT,center:.6,stoking:false,seed,bands:fireBand(level,second?V12.kiln.bandFactor:1),seconds:{perfect:0,good:0,fair:0},upgradeBonus:(level-1)*.1,second,glaze:second?options.glaze||null:null,zone:second?options.zone||'middle':'middle',previous:second?this.kilnResult:null};
   return true;
  }
- // 每件最多烧两次：第一次入窑照常计入奖励，第二次只为窑变，分数一点不改。
- // 釉上彩单的第二次窑留给工序必需的「复烧定色」，不开放窑变赌一把（走了 refire 这条新入口）。
- canRefire(){return !this.refireRequired&&!!this.kilnResult&&!this.kiln&&this.canWork&&!this.kilnResult.refired&&(this.kilnResult.firings||1)<V12.kiln.maxFirings;}
- // 釉上彩复烧：工序必需的那一次。不换釉色、不掷骰子，只把釉上彩烧定在釉面上。
- canCraftRefire(){return this.refireRequired&&!!this.kilnResult&&!this.kiln&&this.canWork&&!this.kilnResult.refired&&this.stepDone('onglaze')&&this.allowsStation('kiln');}
- refire(){
-  this.finishStroke();
-  if(!this.canCraftRefire())return false;
-  const level=this.stationLevel('kiln'),seed=fireSeed();this._fireDrift=createFireDrift(seed);
-  this.kiln={pace:'normal',design:this.preset.id,revision:this.piece.revision,pixels:this.piece.pixels.slice(),duration:FIRE_DURATION,remaining:FIRE_DURATION,heat:FIRE_START_HEAT,center:.6,stoking:false,seed,bands:fireBand(level,1),seconds:{perfect:0,good:0,fair:0},upgradeBonus:(level-1)*.1,second:true,craftRefire:true,glaze:null,zone:'middle',previous:this.kilnResult};
-  return true;
- }
+  // 每件最多烧两次：第二次只为窑变，分数一点不改（v1.2.6 起没有工艺复烧了）。
+  canRefire(){return !!this.kilnResult&&!this.kiln&&this.canWork&&!this.kilnResult.refired&&(this.kilnResult.firings||1)<V12.kiln.maxFirings;}
  // 运行中的这一窑优先：复烧时 kilnResult 还留着首烧的旧值，先看 kiln 才不会有卡死的指针。
  kilnProgress(){const k=this.kiln;return k?k.heat:this.kilnResult?this.kilnResult.progress:0;}
  setStoking(value){const k=this.kiln;if(!k)return false;k.stoking=!!value;return k.stoking;}
@@ -755,10 +727,9 @@ export class SculptureChallenge {
   const seconds={perfect:+k.seconds.perfect.toFixed(4),good:+k.seconds.good.toFixed(4),fair:+k.seconds.fair.toFixed(4)};
   const grade=fireGrade(seconds),ratio=fireRatio(seconds);
   const firings=(k.previous?.firings||0)+1;
-  // 复烧过的作品挂 refired=true：交付台据此放行，上色台据此锁上（釉面已定型）。
-  const refired=!!k.craftRefire||!!k.previous?.refired;
+  const refired=!!k.previous;
   // progress 存的是收窑时的末态窑温（烧完通常落回 0），不是 0–1 进度；要进度读 kilnProgress()。
-  this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgradeBonus).toFixed(2)),duration:k.duration,seconds,ratio:Number(ratio.toFixed(3)),progress:k.heat,center:k.center,zones:{...k.bands},seed:k.seed,firings,refired,variant:k.second&&!k.craftRefire?this.rollKilnVariant({ratio,seed:k.seed,glaze:k.glaze,zone:k.zone,previous:k.previous}):null};
+this.kilnResult={grade,multiplier:Number((KILN_GRADES[grade].multiplier+k.upgradeBonus).toFixed(2)),duration:k.duration,seconds,ratio:Number(ratio.toFixed(3)),progress:k.heat,center:k.center,zones:{...k.bands},seed:k.seed,firings,refired,variant:k.second?this.rollKilnVariant({ratio,seed:k.seed,glaze:k.glaze,zone:k.zone,previous:k.previous}):null};
   this.kiln=null;this.fired=true;this.piece.stage='fired';this._fireDrift=null;this.advanceTutorial('kiln');
  }
  // 窑变抽取（§5.2）：火候比例 × 釉料成功率决定成败；失败回退第一次的颜色（作品不毁、分数不动）。

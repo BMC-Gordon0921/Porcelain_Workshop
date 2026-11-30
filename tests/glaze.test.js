@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PLACES} from '../src/places.js';
 import {PALETTE, createTarget, compareSculpture, SculptureChallenge, SIZE} from '../src/sculpture.js';
-import {MATERIALS, MATERIAL_BY_ID, glazeIndexForSite, underglazeIndexOfSite, paletteForTarget, isGlaze, materialIndexOf} from '../src/assets/data/materials.js';
+import {MATERIALS, MATERIAL_BY_ID, glazeIndexForSite, underglazeIndexOfSite, paletteForTarget, isGlaze, materialIndexOf, materialStep} from '../src/assets/data/materials.js';
 import {PATTERNS} from '../src/assets/data/patterns.js';
-import {craftOf, stepsOf} from '../src/assets/data/orders.js';
+import {craftOf, stepsOf, paintMaterialFor} from '../src/assets/data/orders.js';
 
 test('每个站点都有自己的釉色与名称', () => {
   for (const place of PLACES) {
@@ -86,27 +86,32 @@ test('旧档里「主色 2」按各站重映射：博物馆的活回到影青，
   assert.equal(back.serialize().version, 11);
 });
 
-test('釉上彩单的目标只用釉上彩颜料，釉下彩单仍是青花', () => {
+test('釉上彩单的目标仍是朱砂/翠绿双彩，只是归到釉下彩一道工序，主色材料与釉下彩一样是钴料', () => {
   const overglaze = PATTERNS.filter(p => craftOf(p.id) === 'onglaze');
-  assert.equal(overglaze.length >= 1, true, '至少要有一单走釉上彩（复烧链路）');
+  assert.equal(overglaze.length >= 1, true, '至少要有一单走釉上彩（双彩同一次画完）');
   for (const pattern of overglaze) {
     const target = createTarget(pattern.id, pattern.scene);
     const used = new Set(target);
     used.delete(0);
-    assert.deepEqual([...used].sort(), [1, 7, 8], pattern.id + ' 只该用瓷白/釉上朱红/釉上翠绿');
+    assert.deepEqual([...used].sort(), [1, 7, 8], pattern.id + ' 用瓷白 + 朱砂 + 翠绿');
     assert.equal(materialIndexOf('og-red'), 7);
     assert.equal(materialIndexOf('og-green'), 8);
-    assert.ok(!used.has(materialIndexOf('ug-cobalt')), pattern.id + ' 不该再要釉下青花');
-    // 工序表里没有独立的施釉这一步（v1.2.4 入窑自动满釉），对上色台的要求落在 onglaze 上。
-    assert.deepEqual(stepsOf(pattern.id).map(s => s.step), ['shape', 'onglaze']);
+    assert.ok(!used.has(materialIndexOf('ug-cobalt')), pattern.id + ' 的目标里仍然没有釉下青花');
+    // v1.2.6：朱砂/翠绿改登记为釉下彩材料，不再有独立的釉上彩工序与复烧。
+    assert.equal(materialStep(materialIndexOf('og-red')), 'underglaze');
+    assert.equal(materialStep(materialIndexOf('og-green')), 'underglaze');
+    assert.deepEqual(stepsOf(pattern.id).map(s => s.step), ['shape', 'underglaze']);
+    // 主色笔刷与釉下彩单一样是钴料（玩家在色板里自己挑朱砂/翠绿）。
+    assert.equal(paintMaterialFor(pattern.id, pattern.scene), materialIndexOf('ug-cobalt'));
   }
-  // 釉下彩单保持原样：青花一到两色，不含釉上彩颜料。
+  // 釉下彩单保持原样：青花一到两色，不含朱砂/翠绿。
   const cobalt = createTarget('s0-2-lotus-meiping', 0);
   assert.ok(new Set(cobalt).has(materialIndexOf('ug-cobalt')));
   assert.ok(!new Set(cobalt).has(materialIndexOf('og-red')));
+  assert.equal(paintMaterialFor('s0-2-lotus-meiping', 0), materialIndexOf('ug-cobalt'));
 });
 
-test('评分细分按工序拆成形制/釉下彩/釉层/釉上彩', () => {
+test('评分细分按工序拆成形制/釉下彩/釉层（v1.2.6 没有独立的釉上彩层）', () => {
   const id = 's0-2-lotus-meiping';
   const target = createTarget(id, 0);
   const actual = target.slice();

@@ -4,13 +4,13 @@
 import {PATTERN_BY_ID} from './patterns.js';
 import {materialIndexOf, glazeIndexForSite, underglazeIndexOfSite, materialsForStep, STEP_LABEL} from './materials.js';
 
-// steps 按工艺顺序排列；refire = 釉上彩画完要再进一次窑（与窑变的自选二次入窑是两件事）。
-// v1.2.4 起施釉并进窑炉（入窑自动整器满釉），工序里不再有独立的 glaze 一步。
+// steps 按工艺顺序排列。v1.2.4 起施釉并进窑炉（入窑自动整器满釉），不再有 glaze 一步。
 // v1.2.5 起单色釉单也要画一遍纹样（只用一色），工序名仍是「单色釉」。
+// v1.2.6 起取消复烧：所有订单都是「塑形 → 上色 → 一次烧成 → 交付」，工艺名只用于文案与图鉴。
 export const CRAFTS = {
  monochrome:{zh:'单色釉',en:'Monochrome glaze',steps:['shape','underglaze'],refire:false},
  underglaze:{zh:'釉下彩',en:'Underglaze',steps:['shape','underglaze'],refire:false},
- onglaze:{zh:'釉上彩',en:'Overglaze',steps:['shape','onglaze'],refire:true},
+ onglaze:{zh:'釉上彩',en:'Overglaze',steps:['shape','underglaze'],refire:false},
 };
 
 // 十二件的工艺从器物本身的史实做法来：天蓝釉云耳梅瓶、豆青釉瓜棱蒜头瓶、素三彩鸭形香薰是单色釉，
@@ -26,13 +26,12 @@ const CRAFT_OF={
 
 export const craftOf=id=>CRAFT_OF[id]||'underglaze';
 
-// 主色纹样用哪种材料：釉下彩画青花钴料，单色釉用本站在釉色的釉下料（色同釉色，只有一色），釉上彩画朱红。
+// 主色纹样用哪种材料：釉下彩与釉上彩都画钴料，单色釉用本站釉色的釉下料（色同釉色，只有一色）。
 export function paintMaterialFor(id,scene=0){
  // 体验课那五件没有登记在图案表里（没有史实工艺），沿用旧做法：主色就是本站釉色。
  if(!PATTERN_BY_ID[id])return glazeIndexForSite(scene);
  switch(craftOf(id)){
   case 'monochrome':return underglazeIndexOfSite(scene);
-  case 'onglaze':return materialIndexOf('og-red');
   default:return materialIndexOf('ug-cobalt');
  }
 }
@@ -40,7 +39,6 @@ export function paintMaterialFor(id,scene=0){
 // 这一单在某道工序上可用的材料：釉下彩一支钴料、釉上彩朱红加翠绿、釉层按站给色釉。
 export function materialsAtStep(id,step){
  if(step==='underglaze')return materialsForStep('underglaze');
- if(step==='onglaze')return materialsForStep('onglaze');
  if(step==='glaze')return materialsForStep('glaze');
  return [];
 }

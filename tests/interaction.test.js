@@ -9,11 +9,10 @@ import {V12} from '../src/assets/data/v12.js';
 // 泥形随取泥台等级变，起笔位置从当前泥的真实边缘推出来。
 const rowEdge=(pixels,row)=>{let x=0;while(x<SIZE&&!pixels[row*SIZE+x])x++;return x;};
 const shape=c=>{const x=rowEdge(c.piece.pixels,40)-1;assert.equal(c.startStation('wheel'),true);assert.equal(c.stroke(x,40,x+16,40,34,'push'),true);c.endStation();};
-const paint=c=>{if(c.craft==='onglaze')return;assert.equal(c.startStation('paint'),true);assert.equal(c.stroke(45,50,60,50,4,'paint',c.paintMaterial),true);c.endStation();};
+const paint=c=>{assert.equal(c.startStation('paint'),true);assert.equal(c.stroke(45,50,60,50,4,'paint',c.paintMaterial),true);c.endStation();};
 // 施釉：单色釉单与釉下彩单都在彩绘之后（v1.2.5 起单色釉也要画一遍）。必须先有器形，且必须在施釉台上。
 const glaze=c=>{assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();};
-// 釉上彩单烧成后还要画釉上彩并复烧，才算走完工序。
-const refire=c=>{if(!c.refirePending)return;assert.equal(c.startStation('paint'),true);assert.equal(c.stroke(45,50,60,50,4,'paint',c.paintMaterial),true);c.endStation();assert.equal(c.refire(),true);c.tick(60);};
+// v1.2.6 取消复烧：所有工艺都是「制胚 → 上色 → 一次烧成」，没有烧后补绘这一步。
 // 备一件能入窑的活：形制手推、彩绘一笔；纹样要按目标盖到六成才算画完（v1.2.5 单色釉单也一样）。
 const prepare=(c,pixels)=>{c.collectClay();shape(c);paint(c);c.piece.pixels=pixels?pixels.slice():c.target.map((v,i)=>v>1?v:c.piece.pixels[i]);glaze(c);};
 const fire=(c,p=1)=>{if(!c.hasGlaze)glaze(c);assert.equal(c.fire(),true);if(p===1){c.tick(60);return;}c.kiln.seconds=p===.66?{perfect:10,good:1.5,fair:.5}:{perfect:0,good:10,fair:2};c.kiln.remaining=0;c.finishFiring();};
@@ -57,18 +56,16 @@ test('legacy fired work gets fair heat; unfinished firings restore paused with t
  const c=new SculptureChallenge({tutorial:false});prepare(c,null);c.fire();c.tick(3);const loaded=restore(c);assert.equal(loaded.hasClay,true);assert.equal(loaded.kiln.remaining,c.kiln.remaining);assert.equal(loaded.kiln.stoking,false);assert.equal(loaded.canSubmit,false);assert.equal(loaded.fire(),false);
  const legacy={...c.serialize(),version:8,fired:true};delete legacy.kilnResult;delete legacy.kilnGrade;assert.deepEqual(SculptureChallenge.restore(legacy).kilnResult,{grade:'plain',progress:1,multiplier:1,legacy:true});
 });
-test('fired pieces refuse reshaping, while repainting and undo keep the heat',()=>{
- // 釉上彩单（贴花瓷盘）：烧成后才有釉上彩这一步，正好覆盖「烧成后还能画的只有釉上彩」。
+test('fired pieces are final: no reshaping and no repainting after the kiln',()=>{
+ // v1.2.6 只有一次烧成：烧完就定稿，形制与彩绘都锁死；想改只能领新泥重做。
  const c=new SculptureChallenge({tutorial:false});c.scene=3;c.piece=null;c.newPiece();prepare(c,c.target);fire(c,.66);const result=c.kilnResult,base=c.piece.pixels.slice();
  assert.equal(c.craft,'onglaze');
- assert.equal(c.startStation('wheel'),false);assert.equal(c.startStation('carve'),false);assert.equal(c.startStation('paint'),true);
- // 复烧之前不许交付：先画釉上彩，再入窑把颜色烧住。
- assert.equal(c.canSubmit,false);assert.equal(c.refirePending,true);
- c.beginStroke();c.stroke(56,56,66,56,4,'paint',c.paintMaterial);assert.equal(c.finishStroke(),true);assert.equal(c.kilnResult,result);assert.equal(c.canSubmit,false);
- const painted=c.piece.pixels.slice();assert.equal(c.undo(),true);assert.deepEqual(c.piece.pixels,base);assert.equal(c.kilnResult,result);assert.equal(c.canSubmit,false);
- assert.equal(c.redo(),true);assert.deepEqual(c.piece.pixels,painted);assert.equal(c.kilnResult,result);
- assert.equal(c.refire(),true);c.tick(60);assert.equal(c.canSubmit,true);assert.equal(c.refirePending,false);
- assert.equal(c.startStation('paint'),false,'复烧之后釉上彩定色，不能再改画');
+ assert.equal(c.startStation('wheel'),false);assert.equal(c.startStation('carve'),false);
+ assert.equal(c.canSubmit,true,'一次烧成之后就能交付，不用再画一轮');
+ assert.equal(c.startStation('paint'),false,'出窑即定稿，上色台不再开');
+ assert.equal(c.stationAccess('paint').allowed,false);
+ assert.deepEqual(c.piece.pixels,base);assert.equal(c.kilnResult,result);
+ assert.equal(c.canSubmit,true);
 });
 test('all four exterior edges support push and pull; interior does not grab',()=>{
  const base=makeBlank();assert.equal(clayEdge(base,56,56),null);

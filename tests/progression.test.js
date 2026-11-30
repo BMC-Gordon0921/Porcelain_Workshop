@@ -9,8 +9,8 @@ const restore=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serializ
 const rowEdge=(pixels,row)=>{let x=0;while(x<SIZE&&!pixels[row*SIZE+x])x++;return x;};
 function pushAt(c,row,dx,options){const b=c.piece.pixels.slice(),x=rowEdge(b,row)-1,g=clayEdge(b,x,row,34);c.beginStroke();const ok=c.stroke(x,row+.5,x+dx,row+.5,34,'push',2,b,g,options);c.finishStroke();return ok;}
 function shape(c){c.startStation('wheel');pushAt(c,40,-12);}
-// v1.2.5 起单色釉单也要画一遍纹样：上色台对四类单都开放，只有釉上彩单的彩绘排在烧成之后。
-function paint(c){if(c.craft==='onglaze')return;c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();}
+// v1.2.6：三类工艺的彩绘都在窑前完成（v1.2.5 起单色釉单也要画一遍纹样）。
+function paint(c){c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();}
 // v1.2.4：施釉并入窑炉，进窑那一刻自动整器满釉，这里不再有单独的上釉工位。
 function glaze(c){void c;}
 function fire(c,seconds=null){c.fire();if(!seconds){c.tick(60);return;}c.kiln.seconds=seconds;c.kiln.remaining=0;c.finishFiring();}

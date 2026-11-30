@@ -7,8 +7,7 @@ const reload=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize
 // 进窑前的最后一步是施釉：釉层盖住九成才允许烧，单色釉单也一样。
 const glaze=c=>{assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();};
 function pass(c){c.collectClay();c.shapeEdits=1;c.piece.pixels=c.target.slice();glaze(c);assert.equal(c.fire(),true);c.tick(12);
- // 釉上彩单：烧成后画釉上彩，再复烧一次才算完成工序。
- if(c.refirePending){assert.equal(c.startStation('paint'),true);c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();c.piece.pixels=c.target.slice();assert.equal(c.refire(),true);c.tick(12);}
+ // v1.2.6 取消复烧：一次烧成就能交付，这里没有再补绘一轮的工序。
  assert.equal(c.submit().passed,true);}
 const permutations=a=>a.length?a.flatMap((v,i)=>permutations(a.filter((_,j)=>i!==j)).map(rest=>[v,...rest])):[[]];
 test('worlds open only on the next world, and only once every unlocked world has two atlas pages',()=>{

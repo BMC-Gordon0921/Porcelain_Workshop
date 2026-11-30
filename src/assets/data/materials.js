@@ -5,7 +5,7 @@ import {PLACES} from '../../places.js';
 
 const GLAZE_EN={guyao:'Ochre glaze',museum:'Qingbai glaze',imperial:'Cinnabar glaze',taoxichuan:'Lotus-pink glaze'};
 
-// 工序（handoff §9）：一次烧成前先画釉下彩再施釉，釉上彩在第一次烧成之后。顺序即工艺顺序。
+// 工序（handoff §9）：一次烧成前先上色再施釉。v1.2.6 起只有「上色」一道彩绘工序，釉上彩作为工艺名只留在图鉴里。
 export const STEPS=['body','underglaze','glaze','onglaze'];
 export const STEP_LABEL={
  body:{zh:'瓷胎',en:'Body'},
@@ -19,9 +19,9 @@ export const MATERIALS=[
  ...PLACES.map(place=>({id:`glaze-${place.id}`,step:'glaze',site:place.id,name:{zh:place.glaze,en:GLAZE_EN[place.id]||place.glaze},hex:place.color})),
  // 釉下彩：青花钴料，烧前画在瓷胎上，罩透明釉后一次烧成。
  {id:'ug-cobalt',step:'underglaze',name:{zh:'釉下青花',en:'Underglaze cobalt'},hex:'#26548c'},
- // 釉上彩：烧成后画在釉面，低火复烧；朱红与翠绿是斗彩/粉彩的两支主色。
- {id:'og-red',step:'onglaze',name:{zh:'釉上朱红',en:'Overglaze vermilion'},hex:'#ad3a2c'},
- {id:'og-green',step:'onglaze',name:{zh:'釉上翠绿',en:'Overglaze jade green'},hex:'#3f6b52'},
+ // 朱红与翠绿：斗彩/粉彩的两支主色，v1.2.6 起和其它色料一样在上色台上一次画完，不再有二次入窑。
+ {id:'og-red',step:'underglaze',name:{zh:'朱砂彩料',en:'Cinnabar pigment'},hex:'#ad3a2c'},
+ {id:'og-green',step:'underglaze',name:{zh:'翠绿彩料',en:'Jade-green pigment'},hex:'#3f6b52'},
  // 单色釉单（v1.2.5 起也要画一遍）：一支本站在釉色的釉下彩。色值同本站釉色，
  // 所以单色釉成品仍是一个颜色；记在釉下彩工序上，工序判定才认这一笔。追加在末尾，既有下标不动。
  ...PLACES.map(place=>({id:`ug-${place.id}`,step:'underglaze',site:place.id,name:{zh:`${place.glaze}彩料`,en:`Underglaze, ${GLAZE_EN[place.id]||place.glaze}`},hex:place.color})),

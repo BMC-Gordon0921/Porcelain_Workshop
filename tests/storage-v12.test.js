@@ -8,8 +8,8 @@ const restore = (data) => SculptureChallenge.restore(clone(data));
 const thumb = (seed = 0) => Array.from({length: THUMB_LEN}, (_, i) => (i + seed) % 3);
 
 function shape(c) { c.startStation('wheel'); c.beginStroke(); c.stroke(8, 40, 24, 40, 18, 'push', 2); c.finishStroke(); }
-// v1.2.5 起单色釉单也要画一遍纹样（釉上彩单才是烧成后再画）。
-function paint(c) { if (c.craft === 'onglaze') return; c.startStation('paint'); c.beginStroke(); c.stroke(45, 50, 60, 50, 4, 'paint', c.paintMaterial); c.finishStroke(); }
+// v1.2.6：三类工艺都是「制胚 → 上色 → 一次烧成」，彩绘一律在窑前完成（v1.2.5 起单色釉也要画一遍）。
+function paint(c) { c.startStation('paint'); c.beginStroke(); c.stroke(45, 50, 60, 50, 4, 'paint', c.paintMaterial); c.finishStroke(); }
 // 进窑前必须施釉：整器浸釉一次挂满。
 function glaze(c) { assert.equal(c.startStation('glaze'), true); assert.equal(c.dipGlaze(), true); c.endStation(); }
 function fire(c) { if (!c.hasGlaze) glaze(c); c.fire(); c.kiln.seconds = {perfect: 10, good: 1, fair: 1}; c.kiln.remaining = 0; c.finishFiring(); }

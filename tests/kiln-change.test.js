@@ -25,25 +25,7 @@ function fired(record = true) {
   return c;
 }
 
-// 釉上彩单：先烧一次，再画釉上彩，之后走工序必需的复烧（不改釉色，只把彩烧定在釉面上）。
-function firedOnGlaze() {
-  const c = new SculptureChallenge({tutorial: false});
-  c.scene = 3;
-  c.collectClay();
-  c.startStation('wheel');
-  let x = 0;
-  while (!c.piece.pixels[40 * SIZE + x]) x++;
-  c.stroke(x - 1, 40, x + 15, 40, V12.handRadius.max, 'push');
-  c.endStation();
-  c.piece.pixels = c.target.slice();
-  assert.equal(c.fire(), true);
-  c.tick(12);
-  c.startStation('paint');
-  c.beginStroke();
-  assert.equal(c.stroke(45, 50, 60, 50, 4, 'paint', c.paintMaterial), true);
-  assert.equal(c.finishStroke(), true);
-  return c;
-}
+// 第二次入窑只为窑变（v1.2.6 没有工序复烧），所以任何一件烧成的作品都能拿来做指针回归。
 
 test('a second firing narrows the band by the configured factor and costs nothing', () => {
   const c = fired();
@@ -115,31 +97,34 @@ test('display layer recolours only painted pixels, and only inside the zone', ()
   assert.deepEqual(displayPixels(pixels, null), {pixels, colors: null});
 });
 
-// v1.2.5 回归：复烧时 kilnResult 还留着首烧的旧值，窑炉指针必须先看运行中的窑，否则会卡死在首烧进度。
-test('the kiln pointer follows the running refire instead of the finished first firing', () => {
-  const c = firedOnGlaze();
+// v1.2.5 回归（v1.2.6 改走窑变路径）：第二次入窑时 kilnResult 还留着首烧的旧值，
+// 窑炉指针必须先看运行中的窑，否则会卡死在首烧进度。
+test('the kiln pointer follows the running second firing instead of the finished first one', () => {
+  const c = fired();
   const first = c.kilnResult.progress;
   assert.equal(c.kilnProgress(), first, '首烧结束后指针停在首烧结果');
-  assert.equal(c.refire(), true);
-  assert.ok(c.kiln, '复烧必须先建出一个运行中的窑');
+  assert.equal(c.canRefire(), true);
+  assert.equal(c.fire('normal', {second: true, glaze: 'sacrificial', zone: 'back'}), true);
+  assert.ok(c.kiln, '第二次入窑必须先建出一个运行中的窑');
   assert.equal(c.kilnProgress(), c.kiln.heat, '运行中的窑优先于旧的 kilnResult');
-  assert.notEqual(c.kilnProgress(), first, '复烧期间不该再指向首烧的进度');
+  assert.notEqual(c.kilnProgress(), first, '烧制期间不该再指向首烧的进度');
   const heat = c.kiln.heat;
   c.tick(3);
   assert.equal(c.kilnProgress(), c.kiln.heat);
   assert.notEqual(c.kiln.heat, heat, '窑内温度随烧制变化，指针跟着动');
 });
 
-// v1.2.5 回归：复烧烧完要换成新的 kilnResult（复烧结束 UI 靠对象身份判断完成）。
-test('a finished refire parks the pointer on the new result', () => {
-  const c = firedOnGlaze();
+// v1.2.5 回归（v1.2.6 改走窑变路径）：第二次烧完要换成新的 kilnResult（UI 靠对象身份判断完成）。
+test('a finished second firing parks the pointer on the new result', () => {
+  const c = fired();
   const first = c.kilnResult;
-  assert.equal(c.refire(), true);
+  assert.equal(c.fire('normal', {second: true, glaze: 'sacrificial', zone: 'back'}), true);
   c.tick(12);
   assert.equal(c.kiln, null);
-  assert.notEqual(c.kilnResult, first, '复烧写出新的 kilnResult');
-  assert.equal(c.kilnResult.refired, true);
+  assert.notEqual(c.kilnResult, first, '第二次入窑写出新的 kilnResult');
   assert.equal(c.kilnResult.firings, 2);
+  assert.ok(c.kilnResult.variant, '窑变结果挂在新的 kilnResult 上');
   assert.equal(c.kilnProgress(), c.kilnResult.progress, '烧完后指针停在新结果上');
   assert.equal(c.nextStation(), 'serve');
+  assert.equal(c.canRefire(), false, '一件最多两次入窑');
 });

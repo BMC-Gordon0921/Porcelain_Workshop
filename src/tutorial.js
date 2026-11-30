@@ -11,7 +11,7 @@ export const TUTORIAL_STEPS = [
 export const TUTORIAL_GROUPS = [
  {title:'1 / 3 · 走动与取泥',copy:'走到取泥台，按 F 或点「操作」领一块白瓷泥。',touchCopy:'拖动摇杆走到取泥台，点按「操作」领一块白瓷泥。'},
  {title:'2 / 3 · 塑形 · 雕刻 · 上色',copy:'塑形台按住左右或上下拖动，推压这一段轮廓；雕刻台刻掉多余瓷泥，刻多了可以撤销；上色台选中本单的那支颜色，沿纹样画一遍。'},
- {title:'3 / 3 · 烧制 · 交付',copy:'窑炉鼓风 12 秒烧制（入窑自动整器上釉），最后到交付台提交评分，80% 通过。釉上彩的单还要在烧成后回上色台画一遍，再回窑复烧定色。'},
+ {title:'3 / 3 · 烧制 · 交付',copy:'窑炉鼓风 12 秒烧制（入窑自动整器上釉），最后到交付台提交评分，80% 通过。'},
 ];
 export const freshTutorial = () => ({status:'active',step:'move'});
 export const completedTutorial = () => ({status:'complete',step:null});

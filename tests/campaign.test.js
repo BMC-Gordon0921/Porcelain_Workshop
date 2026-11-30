@@ -4,12 +4,10 @@ import {SculptureChallenge, compareSculpture, SIZE} from '../src/sculpture.js';
 import {rewardForScore, SCENES} from '../src/campaign.js';
 import {V12} from '../src/assets/data/v12.js';
 const shape=c=>{c.startStation('wheel');c.beginStroke();c.stroke(8,40,24,40,18,'push',2);c.finishStroke();};
-// 釉上彩单的上色在烧成之后，所以这里的 paint 只覆盖釉下彩与单色釉（v1.2.5 起单色釉也要画一遍）。
-const paint=c=>{if(c.craft==='onglaze')return;c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();};
+// v1.2.6：三类工艺都是「制胚 → 上色 → 一次烧成」，paint 对每一单都跑（v1.2.5 起单色釉也要画一遍）。
+const paint=c=>{c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();};
 const glaze=c=>{assert.equal(c.startStation('glaze'),true);assert.equal(c.dipGlaze(),true);c.endStation();};
-// 釉上彩单烧成后还要在釉面上画一遍，再复烧定色，才允许交付。
-const refire=c=>{if(!c.refirePending)return;c.startStation('paint');c.beginStroke();c.stroke(45,50,60,50,4,'paint',c.paintMaterial);c.finishStroke();c.piece.pixels=c.target.slice();assert.equal(c.refire(),true);c.tick(60);};
-const pass=c=>{c.collectClay();shape(c);paint(c);c.piece.pixels=c.target.slice();glaze(c);c.fire();c.tick(60);refire(c);return c.submit();};
+const pass=c=>{c.collectClay();shape(c);paint(c);c.piece.pixels=c.target.slice();glaze(c);c.fire();c.tick(60);return c.submit();};
 const passThree=c=>{for(let i=0;i<3;i++)pass(c);};
 const restore=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
 
