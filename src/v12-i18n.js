@@ -212,8 +212,8 @@ export const V12_EN = {
   // v1.2.1：题签台（改成展示柜三档预览）
   '题签决定这台展示柜能升到几层、柜内纹样装扮，以及本站的离线收益倍率。三档可补差价升档。':
     'The certificate sets how tall this showcase can grow, its motif skin, and this site\u2019s offline rate. You can pay the difference to upgrade a tier later.',
-  '签条给出 3 格，配盖 6 格，锦盒 9 格；柜内纹样装扮随题签解锁，装上与否由你决定。':
-    'A slip gives 3 slots, a fitted lid 6, a brocade box 9; the motif skin unlocks with the certificate \u2014 you decide whether to apply it.',
+  '题签决定展示柜等级上限，并解锁柜内纹样。柜格随展示柜升级开放。':
+    'The certificate sets the cabinet level cap and unlocks cabinet motifs. Upgrade the cabinet to open more slots.',
   '拖动旋转 · 点档位看效果': 'Drag to turn \u00b7 tap a tier to preview',
   '本站展示柜预览，可拖动旋转': 'This site\u2019s showcase, drag to turn',
   '本站展示柜，拖动旋转': 'This site\u2019s showcase, drag to turn',
@@ -270,7 +270,8 @@ export const V12_RULES = [
   [/^(.+?)作品$/, (m) => `${m[1]} piece`],
   [/^(.+?)纹样$/, (m) => `${m[1]} motif`],
   // —— v1.2.1 题签台 ——
-  [/^展示柜 Lv(\d+) · (\d+) 格（签下后生效）$/, (m) => `Showcase Lv${m[1]} · ${m[2]} slots (after signing)`],
+  [/^展示柜 Lv(\d+) 升级预览$/, (m) => `Cabinet upgrade preview · Lv${m[1]}`],
+  [/^展示柜上限 Lv(\d+) · 离线收益 ×([\d.]+)$/, (m) => `Cabinet level cap ${m[1]} · Offline earnings ×${m[2]}`],
   [/^展示柜 Lv(\d+) · 已落签$/, (m) => `Showcase Lv${m[1]} · signed`],
   [/^展示柜 Lv(\d+) · 落签后开启下一处工坊$/, (m) => `Showcase Lv${m[1]} · sign off to open the next workshop`],
   [/^补 (\d+) 币$/, (m) => `${m[1]} coins to upgrade`],

@@ -525,20 +525,20 @@ function openRestart(){
 }
 function openJourney(showShop=false){
  if(showShop!==true&&(state.canApplyDecal||state.isCollected())){openDecal();return;}
- const theme=state.sceneInfo,ownedTier=state.signTier(),slots=V12.cabinet.slotsPerTier;
+ const theme=state.sceneInfo,ownedTier=state.signTier();
  let choice=ownedTier||1;
  const tiers=V12.signTiers.map((t,i)=>{
   const tier=i+1,signed=ownedTier===tier,lower=ownedTier>tier,cost=ownedTier?state.signUpgradeCost(tier):t.price;
   const priceText=ownedTier?(lower?'已拥有更高档':signed?'已签下':`补 ${cost} 币`):`${t.price} 币`;
-  return `<button class="sign-tier ${signed?'owned':''}" data-sign="${tier}" ${lower?'disabled':''} aria-pressed="${signed}"><b>${t.name}</b><span>${priceText}</span><small>展示柜 Lv${tier} · ${tier*slots} 格 · 离线 ×${t.mult.toFixed(1)}</small></button>`;
+  return `<button class="sign-tier ${signed?'owned':''}" data-sign="${tier}" ${lower?'disabled':''} aria-pressed="${signed}"><b>${t.name}</b><span>${priceText}</span><small>展示柜上限 Lv${tier} · 离线收益 ×${t.mult.toFixed(1)}</small></button>`;
  }).join('');
- taskShell('journey',`场景 ${state.scene+1} / 4 · 题签台`,`本站展示柜 · ${theme.decal}`,'题签决定这台展示柜能升到几层、柜内纹样装扮，以及本站的离线收益倍率。三档可补差价升档。',`<div class="journey-layout"><div class="bowl-stage cabinet-stage"><canvas id="cabinet-preview" aria-label="本站展示柜预览，可拖动旋转"></canvas><span class="preview-caption" id="sign-preview-caption">拖动旋转 · 点档位看效果</span></div><div class="decal-details"><span class="board-label">题签 ${String(state.scene+1).padStart(2,'0')} · 该站纹样</span><div class="reference-texture"><img src="${decalImages[state.scene]}" alt="${theme.decal}纹样"/></div><h3>本站展示柜</h3><p>签条给出 3 格，配盖 6 格，锦盒 9 格；柜内纹样装扮随题签解锁，装上与否由你决定。</p><div class="purchase-check">硬币余额 <b>${state.money} 币</b></div><div class="sign-tiers">${tiers}</div><div class="task-action-row"><button type="button" class="primary-button" id="sign-confirm"></button>${state.canChoosePractice?'<button class="secondary-button" id="practice-order">选择订单或体验课</button>':''}${state.canWork?'<button class=\'secondary-button\' id=\'return-order\'>继续当前订单</button>':''}</div><small class="purchase-note">${state.isCollected()?'已购题签可随时补差价升档。':`解锁本站至少一半图鉴即可落签 · ${state.atlasPages()} / ${V12.worldGate.atlasPagesRequired} 页`}</small></div></div>`,'题签可提前购买 · 一站一签');
+ taskShell('journey',`场景 ${state.scene+1} / 4 · 题签台`,`本站展示柜 · ${theme.decal}`,'题签决定这台展示柜能升到几层、柜内纹样装扮，以及本站的离线收益倍率。三档可补差价升档。',`<div class="journey-layout"><div class="bowl-stage cabinet-stage"><canvas id="cabinet-preview" aria-label="本站展示柜预览，可拖动旋转"></canvas><span class="preview-caption" id="sign-preview-caption">拖动旋转 · 点档位看效果</span></div><div class="decal-details"><span class="board-label">题签 ${String(state.scene+1).padStart(2,'0')} · 该站纹样</span><div class="reference-texture"><img src="${decalImages[state.scene]}" alt="${theme.decal}纹样"/></div><h3>本站展示柜</h3><p>题签决定展示柜等级上限，并解锁柜内纹样。柜格随展示柜升级开放。</p><div class="purchase-check">硬币余额 <b>${state.money} 币</b></div><div class="sign-tiers">${tiers}</div><div class="task-action-row"><button type="button" class="primary-button" id="sign-confirm"></button>${state.canChoosePractice?'<button class="secondary-button" id="practice-order">选择订单或体验课</button>':''}${state.canWork?'<button class=\'secondary-button\' id=\'return-order\'>继续当前订单</button>':''}</div><small class="purchase-note">${state.isCollected()?'已购题签可随时补差价升档。':`解锁本站至少一半图鉴即可落签 · ${state.atlasPages()} / ${V12.worldGate.atlasPagesRequired} 页`}</small></div></div>`,'题签可提前购买 · 一站一签');
  activeTask.preview=createCabinetPreview($('cabinet-preview'),{scene:state.scene,level:choice,skin:true});
  const caption=$('sign-preview-caption'),confirmBtn=$('sign-confirm');
  const refresh=()=>{
   const tier=V12.signTiers[choice-1],cost=ownedTier?state.signUpgradeCost(choice):tier.price;
   activeTask.preview.setState({level:choice,skin:true});
-  if(caption)caption.textContent=`展示柜 Lv${choice} · ${choice*slots} 格${ownedTier?'':'（签下后生效）'}`;
+  if(caption)caption.textContent=`展示柜 Lv${choice} 升级预览`;
   document.querySelectorAll('[data-sign]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.sign)===choice)));
   if(!confirmBtn)return;
   if(ownedTier===choice){confirmBtn.disabled=true;confirmBtn.textContent=`已签下 ${tier.name}`;return;}
