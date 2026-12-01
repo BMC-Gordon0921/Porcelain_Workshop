@@ -2,9 +2,9 @@
 const STEP = Math.PI;
 
 const TOOLS = {
-  push: {filter: 'lowpass', freq: 480, q: 0.7, gain: 0.13, rate: 0.5, buffer: 'brown', osc: 86, oscGain: 0.04, lfo: 5.5, lfoDepth: 90},
-  cut: {filter: 'highpass', freq: 1400, q: 0.8, gain: 0.045, rate: 1.45, buffer: 'white', osc: 0, oscGain: 0, lfo: 14, lfoDepth: 500},
-  paint: {filter: 'bandpass', freq: 1400, q: 0.85, gain: 0.03, rate: 0.72, buffer: 'white', osc: 0, oscGain: 0, lfo: 3.5, lfoDepth: 280},
+  push: {filter: 'lowpass', freq: 345, q: 0.7, gain: 0.095, rate: 0.57, buffer: 'brown', osc: 69, oscGain: 0.024, lfo: 3.2, lfoDepth: 80},
+  cut: {filter: 'bandpass', freq: 1650, q: 1.35, gain: 0.052, rate: 1.35, buffer: 'white', osc: 0, oscGain: 0, lfo: 12.5, lfoDepth: 430},
+  paint: {filter: 'bandpass', freq: 640, q: 0.92, gain: 0.026, rate: 0.72, buffer: 'white', osc: 0, oscGain: 0, lfo: 4.4, lfoDepth: 115},
 };
 
 export function createSfx() {
@@ -26,7 +26,8 @@ export function createSfx() {
     if (!ctx) {
       ctx = new AudioCtx();
       const master = ctx.createGain();
-      master.gain.value = 0.85 * volume;
+      // 音色的基础音量本来留得很保守，这里用一级前置增益统一抬 +6dB（1.7×）。
+      master.gain.value = 1.7 * volume;
       const soften = ctx.createBiquadFilter();
       soften.type = 'lowpass';
       soften.frequency.value = 9000;
@@ -35,7 +36,7 @@ export function createSfx() {
       ctx.__master = master;
       ctx.__buffers = {white: makeNoise(ctx, 'white'), brown: makeNoise(ctx, 'brown')};
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
 
@@ -65,6 +66,8 @@ export function createSfx() {
       else if (kind === 'clay') clay(c);
       else if (kind === 'fire') fireWhoosh(c);
       else if (kind === 'strike') strike(c, detail);
+      else if (kind === 'success') porcelain(c, 588, .065, .32);
+      else if (kind === 'shutter') shutter(c);
       else if (kind === 'hover') uiHover(c);
       else if (kind === 'click') uiClick(c);
       else chime(c, [392, 523], 0.04, 0.16);
@@ -218,7 +221,7 @@ export function createSfx() {
 
   return {
     setEnabled,
-    setVolume(value) { volume = value; if (ctx) ctx.__master.gain.value = 0.85 * volume; },
+    setVolume(value) { volume = value; if (ctx) ctx.__master.gain.value = 1.7 * volume; },
     get enabled() { return enabled; },
     unlock,
     play,
@@ -298,12 +301,18 @@ function chime(c, notes, gain, dur) {
 }
 
 function uiHover(c) {
-  tone(c, {freq: 1180, end: 1560, dur: 0.045, gain: 0.018, type: 'sine'});
+  noiseBurst(c, {buffer: c.__buffers.white, dur: .03, gain: .013, type: 'bandpass', freq: 1200, q: 1.1});
 }
 
 function uiClick(c) {
-  tone(c, {freq: 640, end: 280, dur: 0.05, gain: 0.05, type: 'triangle'});
-  noiseBurst(c, {buffer: c.__buffers.white, dur: 0.03, gain: 0.028, type: 'highpass', freq: 1600});
+  tone(c, {freq: 360, end: 245, dur: .055, gain: .033, type: 'sine'});
+  noiseBurst(c, {buffer: c.__buffers.white, dur: .024, gain: .022, type: 'bandpass', freq: 1450, q: .72});
+}
+
+function shutter(c) {
+  noiseBurst(c, {buffer:c.__buffers.white,dur:.026,gain:.067,type:'bandpass',freq:2650,q:.9});
+  noiseBurst(c, {buffer:c.__buffers.white,dur:.041,gain:.042,type:'bandpass',freq:1510,q:.9,delay:.058});
+  tone(c, {freq:215,end:145,dur:.06,gain:.031,type:'sine'});
 }
 
 function footstep(c, index, heavy) {
@@ -322,22 +331,22 @@ function fireWhoosh(c) {
   tone(c, {freq: 90, end: 48, dur: 0.4, gain: 0.07, type: 'sine'});
 }
 
+function porcelain(c, pitch, level, duration) {
+  tone(c, {freq:pitch,dur:duration,gain:level});
+  tone(c, {freq:pitch*2.08,dur:duration*.55,gain:level*.33});
+  tone(c, {freq:pitch*3.22,dur:duration*.27,gain:level*.19});
+}
+
 function strike(c, grade) {
-  if (grade === 'perfect') {
-    tone(c, {freq: 880, dur: 0.28, gain: 0.07, type: 'sine'});
-    tone(c, {freq: 1320, dur: 0.34, gain: 0.04, type: 'triangle', delay: 0.02});
-  } else if (grade === 'good') {
-    tone(c, {freq: 620, dur: 0.18, gain: 0.07, type: 'triangle'});
-    tone(c, {freq: 930, dur: 0.16, gain: 0.035, type: 'sine', delay: 0.03});
-  } else {
-    tone(c, {freq: 180, end: 70, dur: 0.12, gain: 0.08, type: 'sine'});
-    noiseBurst(c, {buffer: c.__buffers.white, dur: 0.07, gain: 0.04, type: 'lowpass', freq: 400});
-  }
+  noiseBurst(c, {buffer:c.__buffers.brown,dur:.08,gain:.036,type:'lowpass',freq:580});
+  if (grade==='perfect') porcelain(c, 737, .058, .37);
+  else if (grade==='good') porcelain(c, 560, .054, .27);
+  else porcelain(c, 345, .036, .16);
 }
 
 function accent(c, kind) {
-  if (kind === 'cut') noiseBurst(c, {buffer: c.__buffers.white, dur: 0.045, gain: 0.05, type: 'bandpass', freq: 2200 + Math.random() * 800, q: 1.6});
-  else if (kind === 'paint') noiseBurst(c, {buffer: c.__buffers.white, dur: 0.07, gain: 0.028, type: 'bandpass', freq: 1100, q: 0.8, endFreq: 1800});
+  if (kind === 'cut') noiseBurst(c, {buffer: c.__buffers.white, dur: 0.06, gain: 0.042, type: 'bandpass', freq: 1700 + Math.random() * 510, q: 1.6});
+  else if (kind === 'paint') noiseBurst(c, {buffer: c.__buffers.white, dur: 0.09, gain: 0.025, type: 'bandpass', freq: 760, q: 0.8, endFreq: 520});
   else {
     tone(c, {freq: 150 + Math.random() * 30, end: 70, dur: 0.1, gain: 0.045, type: 'sine'});
     noiseBurst(c, {buffer: c.__buffers.brown, dur: 0.08, gain: 0.04, type: 'lowpass', freq: 360});
