@@ -6,8 +6,10 @@ export const TOUR_STEPS=[
  {id:'map',target:'#map-button',title:'回城看看',copy:'想换一处工坊、看看四座城的进度，点这里。'},
  {id:'upgrades',target:'#upgrades-button',title:'升级工作台',copy:'攒到的硬币可以升级六张工作台，做起来更快更稳。'},
  {id:'changelog',target:'#changelog-button',title:'更新说明',copy:'每次改版都记在这里，随时可以翻。'},
- {id:'more',target:'#more-button',title:'更多',copy:'声音、设置、玩法说明、重看新手教学，都收在这个 ⋯ 里。'},
- {id:'orders',target:'.commissions',title:'今天的订单',copy:'左边这张卡是这一单的参考瓷器，点开能看制作要求。',place:'corner'},
+ {id:'shop',target:'#shop-button',title:'逛逛工坊商店',copy:'这里能买一次性道具。先看价格和适用工序，道具会在下一次符合条件的操作中生效。'},
+ {id:'photo',target:'#photo-button',title:'给工坊拍张照',copy:'打开相机挑选机位，再拍照、预览和保存。'},
+ {id:'more',target:'#more-button',title:'更多',copy:'打开这里的「帮助」，可以看玩法说明、重看新手引导，或在解锁后查看自由模式介绍。'},
+ {id:'orders',target:'.commissions',title:'今天的订单',copy:'平时可以做非遗体验课练习。想试试正式订单，就选择「挑战文物仿制」。本站三单都通过后，还会开放自由创作，可以做自己的器型和纹样。',place:'corner'},
  {id:'stations',target:'#station-labels',title:'六个工位',copy:'走近任一工位按 F 开始；脚下光圈就是下一步要去的地方。',place:'corner'}
 ];
 const SEEN_KEY='terra-tour-seen';

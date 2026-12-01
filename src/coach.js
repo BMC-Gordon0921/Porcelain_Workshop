@@ -83,6 +83,7 @@ function paintCard(step, touch) {
   const el = host();
   el.hidden = false;
   document.body.classList.add('coach-on');
+  delete el.dataset.learning;
   el.dataset.step = step.id;
   // 不用键盘的玩家：第一步不逼他按 WASD，给一个能点的开始入口。
   const begin = step.id === 'move' && !touch ? '<button type="button" class="coach-begin primary-button">直接开始 · 去取泥台</button>' : '';
@@ -124,6 +125,7 @@ function markFocus(step, panel) {
   if (target && target.offsetParent !== null) { target.classList.add('coach-focus'); focusEl = target; }
 }
 function clearStrip() {
+  clearLearningFocus();
   if (strip) { strip.remove(); strip = null; }
   if (focusEl) { focusEl.classList.remove('coach-focus'); focusEl = null; }
 }
@@ -143,4 +145,47 @@ export function renderCoach({step, panel = null, touch = false, onSkip = null, o
 export function hideCoach() {
   hideCard();
   clearStrip();
+}
+
+// The extra hints share the same card, strip and target treatment as the walkthrough.
+const LEARNING_COPY = {
+ take: [{zh:'从空白坯开始',en:'Start with blank clay'}, {zh:'领一块空白泥胚，去塑形台做你自己的器型。',en:'Take blank clay to the shaping station and make your own form.'}],
+ form: [{zh:'挑一条参考线',en:'Choose an outline'}, {zh:'塑形后仍可切换参考线，泥胚会保留。也可以选「空白」自己塑。',en:'Switch outlines even after shaping. Your clay stays intact, and Blank lets you shape freely.'}],
+ paint: [{zh:'自由配色',en:'Choose your colors'}, {zh:'色板上的彩料都可用。保留一笔有效上色，就可以进窑。',en:'Use any color in the palette. One painted mark is enough to fire your work.'}],
+ freeAlbum: [{zh:'作品已自动入册',en:'Your work is in the album'}, {zh:'打开作品相册查看，也可在本站展示柜第四层找到它。',en:'Find it in the album or on the fourth shelf of this workshop’s showcase.'}],
+ tools: [{zh:'撤销与重做',en:'Undo and redo'}, {zh:'用左箭头撤销上一笔，右箭头重做。上色后即可入窑。',en:'Use the left arrow to undo and the right arrow to redo. Paint before firing.'}],
+ atlas: [{zh:'看看原器',en:'Meet the original'}, {zh:'打开瓷器图鉴，选一件已解锁的器物，读它的故事卡。',en:'Open the atlas and choose an unlocked object to read its story.'}],
+ story: [{zh:'看器物，试工艺',en:'Look closely, then try it'}, {zh:'故事卡讲器型、纹样和工艺，还会给你一个回工坊就能试的做法。',en:'Learn about its shape, decoration and craft, then try a technique in the workshop.'}],
+ album: [{zh:'看看自己的作品',en:'See your own work'}, {zh:'作品相册可查看大图，打开资料可改名和写心得。',en:'Enlarge a work in the album, or open its details to rename it and add notes.'}],
+};
+let learningFocus = [];
+function clearLearningFocus() {
+ for (const target of learningFocus) target.classList.remove('coach-focus');
+ learningFocus = [];
+}
+
+export function renderLearningCoach({hint, targets, panel, L, onOpen, onAction}) {
+ hideCoach();
+ const [title, copy] = LEARNING_COPY[hint.id].map(L);
+ const open = onOpen ? '<button type="button" class="coach-strip-skip" data-learning-open>' +
+  L(hint.id==='atlas'?{zh:'打开图鉴',en:'Open atlas'}:{zh:'打开相册',en:'Open album'}) + '</button>' : '';
+ const actions = '<span class="coach-learning-actions">'+open+'<button type="button" class="coach-strip-skip" data-learning-skip>' +
+  L({zh:'跳过',en:'Skip'}) + '</button><button type="button" class="coach-strip-skip" data-learning-ok>' +
+  L({zh:'知道了',en:'Got it'}) + '</button></span>';
+ const el = panel ? document.createElement('div') : host();
+ el.dataset.learning = hint.id;
+ if (panel) {
+  el.className = 'coach-strip coach-learning';
+  strip = el;
+  document.getElementById('task-body').prepend(el);
+  el.innerHTML = '<div class="coach-strip-text" role="status"><b>'+title+'</b><span>'+copy+'</span></div>'+actions;
+ } else {
+  el.hidden = false;
+  el.innerHTML = '<h3 class="coach-title">'+title+'</h3><p class="coach-copy">'+copy+'</p>'+actions;
+ }
+ learningFocus = targets;
+ for(const target of targets)target.classList.add('coach-focus');
+ el.querySelector('[data-learning-skip]').onclick=()=>onAction(true);
+ el.querySelector('[data-learning-ok]').onclick=()=>onAction(false);
+ if(onOpen)el.querySelector('[data-learning-open]').onclick=()=>{onOpen();onAction(false);};
 }

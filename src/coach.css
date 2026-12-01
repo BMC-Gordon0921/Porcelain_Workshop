@@ -50,3 +50,11 @@
 /* 教练卡在场时停用世界里的 F 提示卡，避免两套引导叠在屏幕下方。 */
 body.coach-on #interaction,
 body.coach-on #mobile-guidance{display:none!important}
+
+.coach-learning-actions{display:flex;gap:6px;margin-left:auto;flex:none;justify-content:flex-end}
+.coach-learning-actions button{min-width:44px}
+.coach-strip.coach-learning{position:static}
+@media(max-width:760px){
+ #app #first-workshop-hint.coach-card[data-learning]{transform:none}
+ .coach-card[data-learning] .coach-copy,.coach-learning .coach-strip-text span{display:block}
+}
