@@ -4,6 +4,7 @@ import {EXPERIENCE_EN} from './experience-i18n.js';
 import {WORKSHOP_EN} from './workshop-i18n.js';
 import {JOURNEY_EN} from './journey-i18n.js';
 import {V12_EN, V12_RULES} from './v12-i18n.js';
+import {V14_EN} from './v14-i18n.js';
 import {readStorage, writeStorage} from './platform/storage.js';
 const STORAGE_KEY = 'terra-lang';
 const CJK = /[\u4e00-\u9fa5]/;
@@ -12,6 +13,7 @@ const EN = {
   ...WORKSHOP_EN,
   ...JOURNEY_EN,
   ...V12_EN,
+  ...V14_EN,
   '窑变成功，作品售价 ×1.3。': 'A successful kiln change increases the sale price by 30%.',
   '现在出售可领取报价，留展可获得离线收益。': 'Sell now for the quoted price or display the piece to earn offline income.',
   '基础价值': 'Base value',
@@ -382,6 +384,11 @@ const EN = {
   '当前订单': 'Current order',
   '80% 解锁下一关': '80% unlocks the next level',
   '查看订单': 'View order',
+  '自由创作中': 'Free study in progress',
+  '自由创作已烧成': 'Free study fired',
+  '当前作品': 'Current piece',
+  '已烧成的作品': 'Fired piece',
+  '开始塑形后，切换参考线会保留当前泥胚。': 'Switching the guide after shaping begins keeps the clay as it is.',
   '选课或订单': 'Choose a class or order',
   '本站订单': 'Workshop orders',
   '当前选择': 'Current selection',

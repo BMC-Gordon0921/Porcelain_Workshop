@@ -1,6 +1,7 @@
 import {installPreviewRetry} from './platform/preview-retry.js';
 import {openInitialOrder} from './tutorial.js';
-import {renderCoach, enableCoach, coachEnabled, panelStep} from './coach.js';
+import {renderCoach, renderLearningCoach, enableCoach, coachEnabled, panelStep} from './coach.js';
+import {learningHint,restoreLearning} from './learning.js';
 import {startSpotlight, maybeStartSpotlight} from './spotlight.js';
 import {createPanelTapCooldown} from './platform/tap-cooldown.js';
 import {canvasPoint} from './platform/canvas-metrics.js';
@@ -12,6 +13,7 @@ import './journey.css';
 import './cabinet.css';
 import './city-map.css';
 import './upgrade.css';
+import './camera.css';
 import './workshop.css';
 import './tutorial.css';
 import './coach.css';
@@ -21,6 +23,8 @@ import './experience.css';
 import './opening-home.css';
 import './platform/minitool.css';
 import {createUpgradesView} from './upgrades-view.js';
+import {createShopView} from './shop-view.js';
+import {createCameraMode} from './camera-mode.js';
 import {createGuidance} from './guidance.js';
 import {WORKBENCHES,WORKBENCH_IDS,UPGRADE_COSTS,fireBand,fireRatio,fireGrade,FIRE_DURATION,formatElapsed,clockPolicy} from './workshop.js';
 import {createKilnPreview} from './kiln-view.js';
@@ -120,9 +124,9 @@ document.addEventListener('pointerdown',e=>{if(e.button!==0)return;const button=
 document.addEventListener('click',e=>{const button=uiButton(e.target);if(!button||button===pressedButton){pressedButton=null;return;}sound('click');},true);
 // tone: 'deny' 拒绝/失败（柔和朱砂）、'ok' 成功（站色深底）、缺省中性（站色浅底）
 function toast(message,tone=''){clearTimeout(toastTimeout);const el=$('toast');el.textContent=message;el.classList.toggle('deny',tone==='deny');el.classList.toggle('ok',tone==='ok');el.classList.add('show');toastTimeout=setTimeout(()=>{el.classList.remove('show');},4200);}
-$('brand-mark').innerHTML=`<img src="${logoMark}" alt="terra little clay workshop"/>`;$('coin-icon').innerHTML=icon('coin');
+$('brand-mark').innerHTML=`<img src="${logoMark}" alt=""/>`;$('coin-icon').innerHTML=icon('coin');
 $('sound-button').dataset.soundToggle='';
-const toolbarLabels={'sound-button':'声音','settings-button':'设置','lang-toggle':'语言','rotate-button':'横屏','help-button':'帮助','replay-tutorial':'新手引导','home-button':'回到开场'};
+const toolbarLabels={'sound-button':'声音','settings-button':'设置','lang-toggle':'语言','rotate-button':'横屏','home-button':'回到开场'};
 function updateSoundButtons(){document.querySelectorAll('[data-sound-toggle]').forEach(button=>{button.innerHTML=icon(soundEnabled?'sound':'muted');button.title=soundEnabled?'关闭声音':'开启声音';button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(soundEnabled));if(button.id==='sound-button')labelToolbar(button.id);});}
 document.addEventListener('click',e=>{if(!e.target.closest('[data-sound-toggle]'))return;soundEnabled=!soundEnabled;sfx.setEnabled(soundEnabled);music.setEnabled(soundEnabled);try{writeStorage('terra-sound-enabled',String(soundEnabled));}catch{}updateSoundButtons();if(soundEnabled)sound('tap');});
 updateSoundButtons();
@@ -194,48 +198,99 @@ function openUpgrades(initial){
 }
 $('upgrades-button').onclick=openUpgrades;
 $('redeem-button').onclick=openRedeem;
+function openShop(){
+ if(!started)return;
+ taskShell('shop','工坊 · 货架','工坊货架','一次性道具，买下后带在身上，下一次对应工序生效，用完即消失。','<div id="shop-content"></div>');
+ activeTask.shop=createShopView($('shop-content'),{state,localize:L,onBuy(){save();sound('coin');updateUI();}});
+}
+$('shop-button').onclick=openShop;
+// 相机模式：顶栏按钮和 / 键都进这里；拍照要等面板全关，否则截进去的是半透明的面板。
+const camera=createCameraMode({
+ world,
+ isTouch:matchMedia('(pointer: coarse)').matches,
+ onExit(){save();updateUI();},
+ onCapture(){sound('shutter');},
+});
+function enterCamera(){
+ if(!started||activeTask||helpOpen||isOverlayOpen($('task-overlay')))return;
+ sound('click');camera.open();
+}
+$('photo-button').onclick=enterCamera;
 function currentOrderLabel(){
+ if(!state.hasClay&&!state.repaint&&state.phase!=='practice')return '非遗练习单';
  if(state.freeRun)return '自由创作';
  if(state.repaint)return '重做本站订单';
  if(state.experience||state.phase==='practice'||PRESETS.some(p=>p.id===state.choice))return '非遗体验课';
  return `第 ${state.orderLevel} 关 / ${ORDERS_PER_SCENE}`;
 }
 function updateUI(){
- const p=state.preset,theme=state.sceneInfo;
- document.documentElement.style.setProperty('--scene-accent',theme.accent);document.documentElement.style.setProperty('--scene-light',theme.light);document.documentElement.style.setProperty('--xz-station',(PLACES[state.scene]||{}).color||theme.accent);world.setScene(state.scene);
+ const p=!state.hasClay&&!state.repaint&&state.phase!=='practice'?state.dailyLesson:state.preset,theme=state.sceneInfo;
+ document.documentElement.style.setProperty('--scene-accent',theme.accent);document.documentElement.style.setProperty('--scene-light',theme.light);document.documentElement.style.setProperty('--xz-station',PLACES[state.scene]?.themeColor??PLACES[state.scene]?.color??theme.accent);world.setScene(state.scene);
  $('money').textContent=String(state.money);
  document.querySelector('.day-pill b').textContent=PLACES[state.scene].shortName;
- document.querySelector('.day-pill small').textContent=state.canWork?currentOrderLabel():'本场景三单已完成 ✓';
- document.querySelector('.commissions').innerHTML=`<div class="scene-heading"><span>瓷器之旅 · ${state.scene+1} / 4</span><h2 title="${theme.name}">${PLACES[state.scene].shortName}</h2></div><div class="scene-path">${SCENES.map((s,i)=>`<span class="${i===state.scene?'current':''} ${state.isCollected(i)?'done':''}" title="${s.name}">${state.isCollected(i)?'✓':String(i+1).padStart(2,'0')}</span>`).join('')}</div><button class="reference-card" id="view-brief"><div class="reference-heading"><span>${currentOrderLabel()}</span><span>80% 通关</span></div><img src="${presetImages[p.id]}" alt="${L(p.name)}参考图"/><h3>${L(p.name)}</h3><p>60% 起奖励 · 首次通关 +60 币</p><div class="efficiency-indicator" data-efficiency></div><span class="reference-link">${state.canWork?'查看订单 ↗':'三关已完成 ✓'}</span></button><div class="preset-path">${patternsOfScene(state.scene).map(d=>`<div class="preset-step ${d.level===state.level+1?'current':''} ${state.sceneResults.some(r=>r.level===d.level)?'passed':''}" title="第 ${d.level} 关：${L(d.name)}"><img src="${presetImages[d.id]}" alt="${L(d.name)}"/><span>${state.sceneResults.some(r=>r.level===d.level)?'✓':d.level}</span></div>`).join('')}</div><button class="decal-goal" id="open-journey"><img src="${decalImages[state.scene]}" alt="${theme.decal}纹样"/><div><small>本场景题签 · ${V12.signTiers[0].price} 币起</small><b>${theme.decal}</b><span>${state.phase==='decal'?'已购题签 · 前往落签':state.isCollected()?'已落签':state.signTier()?'已购题签':`${state.scenePassed}/${ORDERS_PER_SCENE} 关 · ${state.money}/${V12.signTiers[0].price} 币`}</span></div><span>↗</span></button><button class="collection-link" id="view-cabinet">本站展示柜 <b>${state.cabinetOf(state.scene).slots.filter(Boolean).length} / ${state.cabinetOpenSlots(state.scene)} 格</b></button><button class="collection-link" id="view-atlas">瓷器图鉴 <b>${unlockedCount(state.pieces)} / ${ATLAS_PAGES.length}</b></button><button class="collection-link" id="view-album">作品相册 <b>${state.albumEntries().length} 件</b></button>`;
- $('view-brief').onclick=routeTask;$('open-journey').onclick=openJourney;$('view-cabinet').onclick=openCabinet;$('view-atlas').onclick=openAtlas;$('view-album').onclick=()=>{albumReturn=null;freeReturn=null;openAlbum({open:null});};
+ document.querySelector('.day-pill small').textContent=currentOrderLabel();
+ const referenceCard=state.freeRun
+  ?`<button class="reference-card free-reference" id="view-brief"><img src="${currentFreeImage(128)}" alt=""/><h3>${state.kilnResult&&!state.kiln?'自由创作已烧成':'自由创作中'}</h3></button>`
+  :`<button class="reference-card" id="view-brief"><div class="reference-heading"><span>${currentOrderLabel()}</span><span>80% 通关</span></div><img src="${presetImages[p.id]}" alt="${L(p.name)}参考图"/><h3>${L(p.name)}</h3><p>${state.hasClay&&!state.experience?'60% 起奖励 · 正式挑战首通 +60 币':'练习可获硬币 · 文物挑战推进进度'}</p><div class="efficiency-indicator" data-efficiency></div><span class="reference-link">${state.hasClay?'查看当前作品 ↗':'选择练习或挑战 ↗'}</span></button>`;
+ document.querySelector('.commissions').innerHTML=`<div class="scene-heading"><span>瓷器之旅 · ${state.scene+1} / 4</span><h2 title="${theme.name}">${PLACES[state.scene].shortName}</h2></div><div class="scene-path">${SCENES.map((s,i)=>`<span class="${i===state.scene?'current':''} ${state.hasCompletedScene(i)?'done':''}" title="${s.name}">${state.hasCompletedScene(i)?'✓':String(i+1).padStart(2,'0')}</span>`).join('')}</div>${referenceCard}<div class="preset-path">${patternsOfScene(state.scene).map(d=>`<div class="preset-step ${d.level===state.level+1?'current':''} ${state.sceneResults.some(r=>r.level===d.level)?'passed':''}" title="第 ${d.level} 关：${L(d.name)}"><img src="${presetImages[d.id]}" alt="${L(d.name)}"/><span>${state.sceneResults.some(r=>r.level===d.level)?'✓':d.level}</span></div>`).join('')}</div><button class="decal-goal" id="open-journey"><img src="${decalImages[state.scene]}" alt="${theme.decal}纹样"/><div><small>本场景题签 · ${V12.signTiers[0].price} 币起</small><b>${theme.decal}</b><span>${state.phase==='decal'?'已购题签 · 前往落签':state.isCollected()?'已落签':state.signTier()?'已购题签':`${state.scenePassed}/${ORDERS_PER_SCENE} 关 · ${state.money}/${V12.signTiers[0].price} 币`}</span></div><span>↗</span></button><button class="collection-link" id="view-cabinet">本站展示柜 <b>${state.cabinetOf(state.scene).slots.filter(Boolean).length} / ${state.cabinetOpenSlots(state.scene)} 格</b></button><button class="collection-link" id="view-atlas">瓷器图鉴 <b>${unlockedCount(state.pieces)} / ${ATLAS_PAGES.length}</b></button><button class="collection-link" id="view-album">作品相册 <b>${state.albumEntries({scene:state.scene}).length} 件</b></button>`;
+ $('view-brief').onclick=routeTask;$('open-journey').onclick=openJourney;$('view-cabinet').onclick=openCabinet;$('view-atlas').onclick=openAtlas;$('view-album').onclick=()=>{albumReturn=null;freeReturn=null;openAlbum({scope:'scene',filter:'all',open:null});};
  for(const station of STATIONS){const el=labels[station.id];el.querySelector('.station-level')?.remove();const badge=document.createElement('span');badge.className='station-level';badge.textContent=`Lv.${station.id==='cabinet'?state.cabinetOf(state.scene).level:state.stationLevel(station.id)}`;el.append(badge);}
- tutorialKey='';updateTutorial();updateEfficiency();$('app').dataset.scene=String(state.scene+1);$('app').dataset.phase=state.phase;updateQuestRail(state,{openStation,routeTask,closeTask,toast});save();
+ tutorialKey='';updateTutorial();updateEfficiency();$('app').dataset.scene=String(state.scene+1);$('app').dataset.phase=state.phase;updateQuestRail(state,{openStation,routeTask,closeTask,toast,retryOrder:result=>state.collectClay(PRESETS.some(p=>p.id===result.design)?{lesson:result.design}:{level:result.level})});save();
 }
 let tutorialKey='';
 function tutorialGate(station){if(state.allowsStation(station))return true;toast(state.tutorialStep.copy,'deny');return false;}
+let learningTarget=null;
 function updateTutorial(){
- const step=state.tutorialStep,key=[step?.id,activeTask?.kind,activeTask?.station,started,helpOpen,inputMode].join('|');
- if(key===tutorialKey)return;tutorialKey=key;save();
+ const step=state.tutorialStep;
+ const blocked=!started||helpOpen||isOverlayOpen($('welcome'))||isOverlayOpen($('changelog-overlay'))||document.body.classList.contains('tour-on')||camera.active;
+ const panel=blocked?'blocked':(activeTask?.kind||null);
+ let hint=blocked?null:learningHint(state,{panel,station:activeTask?.station,noviceEnabled:coachEnabled()});
+ if(hint?.id==='unlocked'){
+  state.learning.free.unlocked=true;
+  save();
+  toast(L({zh:'自由创作已解锁。到取泥台选择「自由创作 · 空白坯」。',en:'Free creation unlocked. Choose Free creation · Blank clay at the clay station.'}),'ok');
+  hint=null;
+ }
+ const targets=hint?.target?[...document.querySelectorAll(hint.target)].filter(el=>el.offsetParent!==null):[];
+ const shortcut=!panel&&!targets.length&&hint?.target?document.querySelector(hint.target):null;
+ if(!targets.length&&!shortcut)hint=null;
+ const key=[step?.id,panel,activeTask?.station,started,inputMode,getLang(),hint?.id,coachEnabled()].join('|');
+ if(key===tutorialKey&&learningTarget===(targets[0]||null))return;
+ learningTarget=targets[0]||null;
+ tutorialKey=key;
+ save();
  $('app').dataset.tutorial=step?.id||'';
  for(const [id,label] of Object.entries(labels))label.classList.toggle('tutorial-target',!!step&&coachEnabled()&&id===state.nextStation());
  // 全游戏只有一个引导出口：世界里是左下角教练卡，面板里收成正文顶部一条提示。
- const panel=helpOpen?'help':(activeTask?.kind||null);
- renderCoach({step:panelStep(panel,activeTask?.station,step),panel,touch:touchUI(),onBegin:()=>{if(state.skipWalkthrough()){updateTutorial();openSupply();}}});
+ if(hint){
+  renderLearningCoach({hint,targets,panel,L,onOpen:shortcut?()=>shortcut.click():null,onAction:skip=>{
+   const progress=state.learning[hint.section];
+   if(skip)progress.skipped=true;
+   else progress[hint.id==='freeAlbum'?'album':hint.id]=true;
+   if(!skip&&hint.id==='story')progress.atlas=true;
+   if(!skip&&hint.id==='freeAlbum')state.learning.novice.album=true;
+   save();
+   tutorialKey='';
+   updateTutorial();
+  }});
+  return;
+ }
+ renderCoach({step:blocked?null:panelStep(panel,activeTask?.station,step),panel,touch:touchUI(),onBegin:()=>{if(state.skipWalkthrough()){save();updateTutorial();openSupply();}}});
 }
-function cleanupTask(){releaseStoke();activeTask?.editor?.finish();activeTask?.preview?.dispose();activeTask?.cityMap?.dispose();activeTask?.upgrades?.dispose();}
+function cleanupTask(){releaseStoke();activeTask?.editor?.finish();activeTask?.preview?.dispose();activeTask?.cityMap?.dispose();activeTask?.upgrades?.dispose();activeTask?.shop?.dispose();}
 function syncPanelOpen(){
  const open=isOverlayOpen($('task-overlay'))||isOverlayOpen($('help-overlay'))||isOverlayOpen($('changelog-overlay'));
  const root=document.documentElement;
  if(open)root.dataset.panelOpen='1';else root.removeAttribute('data-panel-open');
 }
 function taskShell(kind,eyebrow,title,description,body,footer=(touchUI()?'进度自动保存。':'进度自动保存。按 Esc 返回工坊。')){
- syncClocks();cleanupTask();document.querySelector('.task-header .task-efficiency')?.remove();joyEnd();$('close-task').setAttribute('aria-label','关闭面板');activeTask={kind};world.setInteractionEnabled(false);keys.clear();clearTimeout(toastTimeout);$('toast').classList.remove('show');const reopened=isOverlayOpen($('task-overlay'));openOverlay($('task-overlay'));if(reopened&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const shell=document.querySelector('.task-panel');shell.style.animation='none';void shell.offsetWidth;shell.style.animation='';}document.querySelector('.task-panel').classList.toggle('atlas-panel',kind==='citymap'||kind==='travel');document.querySelector('.task-panel').classList.toggle('wide-panel',['supply','editor','kiln','upgrades','result','brief','journey','decal','crafted','collection','citymap','travel'].includes(kind));
+ syncClocks();cleanupTask();document.querySelector('.task-header .task-efficiency')?.remove();joyEnd();$('close-task').setAttribute('aria-label','关闭面板');activeTask={kind};world.setInteractionEnabled(false);keys.clear();clearTimeout(toastTimeout);$('toast').classList.remove('show');const reopened=isOverlayOpen($('task-overlay'));openOverlay($('task-overlay'));if(reopened&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const shell=document.querySelector('.task-panel');shell.style.animation='none';void shell.offsetWidth;shell.style.animation='';}document.querySelector('.task-panel').classList.toggle('atlas-panel',kind==='citymap'||kind==='travel');document.querySelector('.task-panel').classList.toggle('wide-panel',['supply','editor','kiln','upgrades','result','brief','journey','decal','crafted','collection','citymap','travel','shop'].includes(kind));
  document.querySelector('.task-panel').dataset.panel=kind;
- $('task-eyebrow').textContent=eyebrow;$('task-title').textContent=title;$('task-description').textContent=description;$('task-body').innerHTML=body;tutorialKey='';$('task-footer').innerHTML=footer+'<button type="button" id="task-help" class="secondary-button">玩法说明</button>';$('task-help').onclick=showHelp;const actionRow=$('task-body').querySelector('.task-action-row');if(actionRow)$('task-footer').prepend(actionRow);document.querySelector('.task-panel').scrollTop=0;$('close-task').focus({preventScroll:true});syncPanelOpen();syncClocks();updateEfficiency();save();
+ $('task-eyebrow').textContent=eyebrow;$('task-title').textContent=title;$('task-description').textContent=description;$('task-body').innerHTML=body;tutorialKey='';$('task-footer').innerHTML=footer+'<button type="button" id="task-help" class="secondary-button">玩法说明</button>';$('task-help').onclick=()=>showHelp();const actionRow=$('task-body').querySelector('.task-action-row');if(actionRow)$('task-footer').prepend(actionRow);document.querySelector('.task-panel').scrollTop=0;$('close-task').focus({preventScroll:true});syncPanelOpen();syncClocks();updateEfficiency();save();
 }
 function closeTask(){const settingsClosed=activeTask?.kind==='settings';syncClocks();releaseStoke();cleanupTask();state.endStation();activeTask=null;keys.clear();closeOverlay($('task-overlay'));syncPanelOpen();syncClocks();updateUI();if(settingsClosed)$('settings-button').focus({preventScroll:true});flushSettlement();}
 $('close-task').onclick=closeTask;
-function routeTask(){if(state.canWork)openBrief();else if(state.sceneComplete)openCabinet();else openJourney();}
+function routeTask(){if(!state.hasClay&&!state.repaint&&state.phase!=='practice'&&state.allowsStation('clay'))openSupply();else openBrief();}
 function closeLightbox(dialog){
  const finish=()=>{dialog.close();dialog.remove();};
  if(dialog.classList.contains('is-closing'))return;
@@ -259,31 +314,41 @@ function openPieceLightbox(entry){
  if(document.querySelector('.ref-lightbox'))return;
  const dialog=document.createElement('dialog');
  dialog.className='ref-lightbox piece-lightbox';dialog.setAttribute('aria-label','放大查看作品');
- dialog.innerHTML=`<figure><img src="${pieceImage(entry,640,{smooth:false})}" alt=""/><figcaption>${albumTitle(entry)} · ${L(SCENES[entry.scene].name)} · ${albumDate(entry.at)} · 点击任意处关闭</figcaption></figure>`;
+ dialog.innerHTML=`<figure><img src="${pieceImage(entry,640,{smooth:false})}" alt=""/><figcaption>${escapeAlbumText(albumTitle(entry))} · ${L(SCENES[entry.scene].name)} · ${albumDate(entry.at)} · 点击任意处关闭</figcaption></figure>`;
  dialog.addEventListener('click',()=>closeLightbox(dialog));
  dialog.addEventListener('cancel',event=>{event.preventDefault();closeLightbox(dialog);});
  dialog.addEventListener('close',()=>dialog.remove());
  document.body.append(dialog);dialog.showModal();
 }
+function currentFreeImage(size){
+ return thumbnail(state.piece.pixels,size,{background:false,glaze:state.piece.glaze,variant:state.kilnResult?.variant});
+}
 function openBrief(){
- if(!state.canWork){openJourney();return;} // 自由创作没有订单：不说参考图、不说 80% 通关，只交代这一件怎么算完成。
+ if(!state.canWork){openJourney();return;}
+ // 自由创作没有订单：不说参考图、不说 80% 通关，只交代这一件怎么算完成。
  if(state.freeRun){
-  const form=state.freeForm?designById(state.freeForm):null;
-  const body=`<div class="brief-pair"><figure><span class="board-label">你正在制作的瓷泥</span><img src="${thumbnail(state.piece.pixels,448,{background:false})}" alt="当前瓷泥"/><figcaption>保留当前作品，继续完善。</figcaption></figure></div><div class="brief-rules"><span><b>这一件不评分</b>不评形状、不计效率、不出硬币，也不占订单格。</span><span><b>烧成自动入册</b>出窑后自动收进作品相册，并摆到本站展示柜第四层。</span></div><div class="task-action-row"><button class="primary-button" id="brief-done">继续制作 <span>→</span></button></div>`;
-  taskShell('brief',`${state.sceneInfo.name} · 自由创作`,form?L(form.name):'空白泥胚',form?L(form.task):'没有参考纹样，也没有订单要求：塑成什么样、画成什么样，你自己定。',body);
-  $('brief-done').onclick=closeTask;
+  const done=!!state.kilnResult&&!state.kiln;
+  const body=`<div class="brief-pair free-brief-preview"><figure><span class="board-label">${done?'已烧成的作品':'当前作品'}</span><img src="${currentFreeImage(448)}" alt="当前作品"/></figure></div><div class="brief-rules"><span><b>烧成自动入册</b>出窑后自动收进作品相册，并摆到本站展示柜第四层。</span></div><div class="task-action-row"><button class="primary-button" id="brief-done">${done?'查看作品相册':'继续制作'} <span>→</span></button></div>`;
+  taskShell('brief',state.sceneInfo.name,'自由创作',done?'作品已收进相册与展示柜。':'塑成什么样、画成什么样，你自己定。',body);
+  $('brief-done').onclick=done?()=>openAlbum({scope:'scene',filter:'all',open:state.freeRun?.workId??null}):closeTask;
   return;
  }
 
- const p=state.preset;taskShell('brief',`${state.sceneInfo.name} · ${currentOrderLabel()} · 尝试 ${state.attempt}`,L(p.name),L(p.task),`<div class="brief-pair"><figure><span class="board-label">${state.hasClay?'你正在制作的瓷泥':'初始瓷泥'}</span><img src="${thumbnail(state.piece.pixels,448,{background:false})}" alt="当前瓷泥"/><figcaption>${state.hasClay?'保留当前作品，继续完善。':'到取泥台领取一整块瓷泥。'}</figcaption></figure><div class="brief-arrow">→</div><figure><span class="board-label">订单参考图</span><img src="${presetImages[p.id]}" alt="${L(p.name)}"/><figcaption>对照形状与釉色装饰，自由制作。</figcaption></figure></div><div class="brief-rules"><span><b>达到 80% 通关</b>未通过则重试本关，已获得硬币保留。</span><span><b>200 币起购买题签</b>解锁本站半数图鉴后即可落签。档位决定本站展示柜能升到几层、离线收益拿几倍。</span></div><div class="task-action-row"><button class="primary-button" id="brief-done">${state.hasClay?'继续制作':'去领取瓷泥'} <span>→</span></button></div>`); // 自由创作的器型参考放在塑形这一步挑（取泥台只发空白泥胚）：这里还能换成别的器型或继续做空白器。
+ const p=state.preset;taskShell('brief',`${state.sceneInfo.name} · ${currentOrderLabel()} · 尝试 ${state.attempt}`,L(p.name),L(p.task),`<div class="brief-pair"><figure><span class="board-label">${state.hasClay?'你正在制作的瓷泥':'初始瓷泥'}</span><img src="${thumbnail(state.piece.pixels,448,{background:false})}" alt="当前瓷泥"/><figcaption>${state.hasClay?'保留当前作品，继续完善。':'到取泥台领取一整块瓷泥。'}</figcaption></figure><div class="brief-arrow">→</div><figure><span class="board-label">订单参考图</span><img src="${presetImages[p.id]}" alt="${L(p.name)}"/><figcaption>对照形状与釉色装饰，自由制作。</figcaption></figure></div><div class="brief-rules"><span><b>达到 80% 通关</b>未通过则重试本关，已获得硬币保留。</span><span><b>200 币起购买题签</b>解锁本站半数图鉴后即可落签。档位决定本站展示柜能升到几层、离线收益拿几倍。</span></div><div class="task-action-row"><button class="primary-button" id="brief-done">${state.hasClay?'继续制作':'去领取瓷泥'} <span>→</span></button></div>`);
+ // 自由创作的器型参考放在塑形这一步挑（取泥台只发空白泥胚）：这里还能换成别的器型或继续做空白器。
 
  $('brief-done').onclick=closeTask;
+ if(state.hasClay&&!state.tutorialStep){
+  const choose=document.createElement('button');choose.type='button';choose.className='secondary-button';
+  choose.textContent='选择练习或挑战';choose.onclick=openSupply;
+  $('brief-done').before(choose);
+ }
 }
 async function prepareScene(index){
  if(traveling||!state.canSelectScene(index))return false;traveling=true;syncClocks();releaseStoke();
  const curtain=started?$('travel-curtain'):null;let curtainAt=0;
  if(curtain){curtainAt=performance.now();curtain.hidden=false;void curtain.offsetWidth;curtain.classList.add('is-on');}
- try{if(!await world.setScene(index,{force:!!world.loadError})){toast('场景加载失败，请重试。','deny');return false;}if(!state.selectScene(index))return false;updateUI();save();return true;}
+ try{if(!await world.setScene(index,{force:!!world.loadError})){toast('场景加载失败，请重试。','deny');return false;}if(!state.selectScene(index))return false;music.setScene(index);updateUI();save();return true;}
  finally{
   // 让过渡至少停 420ms，加载很快时也不闪一下就走。
   if(curtain){const wait=Math.max(0,420-(performance.now()-curtainAt));if(wait)await new Promise(r=>setTimeout(r,wait));curtain.classList.remove('is-on');setTimeout(()=>{if(!traveling)curtain.hidden=true;},300);}
@@ -311,18 +376,57 @@ function schedulePreload(activeIndex){
 
 $('map-button').onclick=()=>openCityMap();
 $('reset-view').onclick=()=>{if(started&&!activeTask&&!helpOpen)world.resetView();};
-function showHelp(){syncClocks();releaseStoke();activeTask?.editor?.finish();helpOpen=true;world.setInteractionEnabled(false);keys.clear();openOverlay($('help-overlay'));$('help-overlay').querySelector('.reader-body').scrollTop=0;$('help-done').focus({preventScroll:true});syncPanelOpen();syncClocks();updateEfficiency();save();}
+function showHelp(section=null){syncHelpUnlock();syncClocks();releaseStoke();activeTask?.editor?.finish();helpOpen=true;world.setInteractionEnabled(false);keys.clear();openOverlay($('help-overlay'));$('help-overlay').querySelector('.reader-body').scrollTop=0;if(section){section.focus({preventScroll:true});section.scrollIntoView({block:'nearest'});}else $('help-done').focus({preventScroll:true});syncPanelOpen();syncClocks();updateEfficiency();save();}
 function hideHelp(){syncClocks();helpOpen=false;closeOverlay($('help-overlay'));syncPanelOpen();keys.clear();syncClocks();updateEfficiency();}
-$('help-button').onclick=showHelp;$('close-help').onclick=hideHelp;$('help-done').onclick=hideHelp;
+$('close-help').onclick=hideHelp;$('help-done').onclick=hideHelp;
+$('replay-free-learning').onclick=()=>{
+ const reminderSeen=state.learning.free.unlocked;
+ state.learning.free=restoreLearning().free;
+ state.learning.free.unlocked=reminderSeen||state.freeUnlocked;
+ if(state.freeRun&&state.kilnResult)state.learning.free.fired=true;
+ save();
+ hideHelp();
+ tutorialKey='';
+ updateTutorial();
+ if(!activeTask&&!state.freeRun&&state.freeUnlocked)toast(L({zh:'到取泥台选择「自由创作 · 空白坯」，即可重看引导。',en:'Choose Free creation · Blank clay at the clay station to replay the guide.'}),'ok');
+};
 $('replay-tutorial').onclick=()=>{setMoreMenu(false);if(helpOpen)hideHelp();else if(activeTask)closeTask();enableCoach();const step=state.restartTutorial();tutorialKey='';updateTutorial();startSpotlight({onDone:()=>toast(step?`教学已重开：${step.title}`:'教学已重开。')});};
 // 顶栏 ⋯ 菜单：低频入口（设置/帮助/更新/语言/横屏/声音）收在这里，顶栏只留地图与升级。
 const moreMenu=$('more-menu'),moreButton=$('more-button');
-let moreOpen=false;
-function setMoreMenu(open){if(open===moreOpen)return;moreOpen=open;moreButton.setAttribute('aria-expanded',String(open));if(open)openOverlay(moreMenu);else closeOverlay(moreMenu);}
+const helpDisclosure=$('help-disclosure'),helpMenuButton=$('help-menu-button'),helpSubmenu=$('help-submenu');
+let moreOpen=false,helpPinned=false;
+function syncHelpUnlock(){
+ const unlocked=state.freeUnlocked;
+ $('free-mode-intro').disabled=!unlocked;
+ $('free-mode-lock').hidden=unlocked;
+ $('replay-free-learning').disabled=!unlocked;
+}
+function setHelpMenu(open){
+ helpSubmenu.hidden=!open;
+ helpMenuButton.setAttribute('aria-expanded',String(open));
+ if(!open)helpPinned=false;
+}
+function setMoreMenu(open){
+ if(open===moreOpen)return;
+ moreOpen=open;
+ moreButton.setAttribute('aria-expanded',String(open));
+ if(open){syncHelpUnlock();openOverlay(moreMenu);}
+ else{setHelpMenu(false);closeOverlay(moreMenu);}
+}
+helpDisclosure.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse')setHelpMenu(true);});
+helpDisclosure.addEventListener('pointerleave',event=>{
+ if(event.pointerType==='mouse'&&!helpPinned&&!helpSubmenu.contains(document.activeElement))setHelpMenu(false);
+});
+helpDisclosure.addEventListener('focusout',event=>{
+ if(!helpPinned&&!helpDisclosure.contains(event.relatedTarget)&&!helpDisclosure.matches(':hover'))setHelpMenu(false);
+});
+helpMenuButton.onclick=()=>{const open=!helpPinned;setHelpMenu(open);helpPinned=open;};
+$('help-menu-guide').onclick=()=>{setMoreMenu(false);showHelp();};
+$('free-mode-intro').onclick=()=>{setMoreMenu(false);showHelp($('help-free-intro'));};
 moreButton.onclick=()=>setMoreMenu(!moreOpen);
-moreMenu.addEventListener('click',event=>{if(event.target.closest('#settings-button,#help-button,#rotate-button,#replay-tutorial,#redeem-button'))setMoreMenu(false);});
+moreMenu.addEventListener('click',event=>{if(event.target.closest('#settings-button,#rotate-button,#replay-tutorial,#redeem-button'))setMoreMenu(false);});
 document.addEventListener('click',event=>{if(!event.target.closest('.top-actions'))setMoreMenu(false);});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&moreOpen){setMoreMenu(false);event.stopPropagation();}},true);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&moreOpen){if(!helpSubmenu.hidden){setHelpMenu(false);helpMenuButton.focus();}else{setMoreMenu(false);moreButton.focus();}event.stopPropagation();}},true);
 const CHANGELOG_SEEN_KEY='terra-changelog-seen';
 const changelogSections=parseChangelog(rawChangelog);
 let changelogOpen=false;
@@ -379,14 +483,14 @@ function openEditor(station){
  const p=state.preset;
  // 色板 = 这一单目标里真正出现的材料：任一笔都画得出来，也不会给出目标里没有的颜色。
  // 自由创作的器型参考放在塑形这一步挑（取泥台只发空白泥胚）：这里还能换成别的器型或继续做空白器。
- const freePicks=state.freeRun&&!state.hasShape&&(station==='wheel'||station==='carve')?state.freeForms():[];
- const freePickMarkup=freePicks.length?`<div class="free-form-row"><span class="palette-label">器型参考</span><div class="free-forms">${[{id:'',name:{zh:'空白（自己塑）',en:'Blank'}},...freePicks].map(f=>{const on=(state.freeForm||'')===f.id;return `<button type="button" class="free-form${on?' on':''}" data-free-pick="${f.id}" aria-pressed="${on}">${L(f.name)}</button>`;}).join('')}</div><p class="free-form-note">换器型会重置这一件泥胚（已推的形会清空）。</p></div>`:'';
+ const freePicks=state.freeRun&&(station==='wheel'||station==='carve')?state.freeForms():[];
+ const freePickMarkup=freePicks.length?`<div class="free-form-row"><span class="palette-label">器型参考</span><div class="free-forms">${[{id:'',name:{zh:'空白（自己塑）',en:'Blank'}},...freePicks].map(f=>{const on=(state.freeForm||'')===f.id;return `<button type="button" class="free-form${on?' on':''}" data-free-pick="${f.id}" aria-pressed="${on}">${L(f.name)}</button>`;}).join('')}</div><p class="free-form-note">开始塑形后，切换参考线会保留当前泥胚。</p></div>`:'';
  const palette=station==='paint'?(state.freeRun?FREE_PALETTE:paletteForTarget(state.target)):[];
  const paintDefault=palette.find(m=>m.index>1)?.index??palette[0]?.index??1;
  const paintDefaultName=palette.find(m=>m.index===paintDefault)?.name.zh??'';
   // 透明釉只换一个名字，不换数据：写进釉层的仍是本站釉色那一号（不给一处显示加第二种釉层状态）。
  const paintMarkup=station==='paint'?`<div class="palette-label">选择颜色</div><output id="paint-coverage" role="status"></output><div class="paint-colors" role="group" aria-label="彩料与瓷白">${palette.map(m=>`<button type="button" class="paint-color ${m.index===paintDefault?'selected':''}" data-color="${m.index}" style="--paint:${m.hex}" title="${m.name.zh}" aria-label="${m.name.zh}" aria-pressed="${m.index===paintDefault}"><span></span></button>`).join('')}</div><span class="color-name" id="color-name">${paintDefaultName}</span><div class="palette-label">绘画工具</div><div class="paint-tools" role="group" aria-label="绘画工具">${PAINT_TOOLS.map(t=>`<button type="button" class="paint-tool ${t.id==='brush'?'selected':''}" data-paint-tool="${t.id}" data-kind="${t.kind}" aria-pressed="${t.id==='brush'}">${t.zh}${t.tier>state.stationLevel('paint')?`<span class="paint-tool-tier">Lv${t.tier}</span>`:''}</button>`).join('')}</div>`:'';
- taskShell('editor',`${currentOrderLabel()} · ${setup.name} · 尝试 ${state.attempt}`,setup.title,setup.description,`<div class="editor-layout"><section class="work-area"><div class="board-top"><span class="board-label">你的瓷泥 · 正面</span><span id="work-status">已保存</span></div>${freePickMarkup}<div class="sculpt-canvas-wrap"><canvas id="sculpt-canvas" width="560" height="560" tabindex="0" aria-label="${setup.name}. Drag to ${setup.mode==='push'?'push clay':setup.mode==='cut'?'cut clay':'paint clay'}. Compare with the separate reference picture."></canvas><span class="canvas-corner">亲手制作</span><button type="button" class="canvas-zoom" id="canvas-zoom" aria-label="复位画布缩放">1.0× · 滚轮放大</button></div></section><aside class="editor-reference"><div class="editor-views"><figure class="ref-zoom" role="button" tabindex="0" aria-label="放大查看${state.freeRun?'器型参考':'订单参考图'}：${L(p.name)}"><figcaption>${state.freeRun?'器型参考':'订单参考图'}</figcaption><canvas id="editor-target" class="target-preview" width="224" height="224" aria-hidden="true"></canvas><span class="ref-zoom-hint">点击放大</span></figure>${touchUI()?'<figure class="loupe-preview" data-tool="' + setup.mode + '"><figcaption>放大镜</figcaption><canvas class="tool-loupe" id="tool-loupe" width="192" height="192" aria-hidden="true"></canvas></figure>':''}</div><details class="editor-more"><summary>工具说明</summary><h3>${L(p.name)}</h3><p>${L(p.task)}</p><div class="maker-tip station-note"><b>${setup.name}</b><p>${setup.note}</p></div><p class="guide-note" id="tool-hint">对照参考图，观察形状与花纹。</p></details><div class="editor-tools"><div class="tool-row"><span class="station-tool" data-station-tool="${setup.mode}">${setup.tool}</span><button class="small-tool" id="undo-stroke" title="撤销" aria-label="Undo stroke">↶</button><button class="small-tool" id="redo-stroke" title="Redo stroke" aria-label="Redo stroke">↷</button></div><div class="brush-row"><label for="brush-size">${setup.mode==='push'?'手掌宽度':'工具大小'}</label><input type="range" id="brush-size" min="${setup.min}" max="${setup.max}" value="${setup.size}"/><output id="brush-size-value">${setup.size}</output><span class="station-only">${setup.mode==='push'?'仅用于粗塑':'本站专用工具'}</span></div>${paintMarkup}</div></aside></div><div class="editor-bottom"><button class="primary-button" id="save-editor">保存并离开 <span>→</span></button><span>完成制作后先到窑炉烧制，再到交付台评分。</span></div>`, editorHints());
+ taskShell('editor',`${currentOrderLabel()} · ${setup.name} · 尝试 ${state.attempt}`,setup.title,setup.description,`<div class="editor-layout"><section class="work-area"><div class="board-top"><span class="board-label">你的瓷泥 · 正面</span><span id="work-status">已保存</span></div>${freePickMarkup}<div class="sculpt-canvas-wrap"><canvas id="sculpt-canvas" width="560" height="560" tabindex="0" aria-label="${setup.name}. Drag to ${setup.mode==='push'?'push clay':setup.mode==='cut'?'cut clay':'paint clay'}. Compare with the separate reference picture."></canvas><span class="canvas-corner">亲手制作</span><button type="button" class="canvas-zoom" id="canvas-zoom" aria-label="复位画布缩放">1.0× · 滚轮放大</button></div></section><aside class="editor-reference"><div class="editor-views"><figure class="ref-zoom" role="button" tabindex="0" aria-label="放大查看${state.freeRun?'器型参考':'订单参考图'}：${L(p.name)}"><figcaption>${state.freeRun?'器型参考':'订单参考图'}</figcaption><canvas id="editor-target" class="target-preview" width="224" height="224" aria-hidden="true"></canvas><span class="ref-zoom-hint">点击放大</span></figure>${touchUI()?'<figure class="loupe-preview" data-tool="' + setup.mode + '"><figcaption>放大镜</figcaption><canvas class="tool-loupe" id="tool-loupe" width="192" height="192" aria-hidden="true"></canvas></figure>':''}</div><details class="editor-more"><summary>工具说明</summary>${state.freeRun?'':`<h3>${L(p.name)}</h3><p>${L(p.task)}</p>`}<div class="maker-tip station-note"><b>${setup.name}</b><p>${setup.note}</p></div><p class="guide-note" id="tool-hint">对照参考图，观察形状与花纹。</p></details><div class="editor-tools"><div class="tool-row"><span class="station-tool" data-station-tool="${setup.mode}">${setup.tool}</span><button class="small-tool" id="undo-stroke" title="撤销" aria-label="Undo stroke">↶</button><button class="small-tool" id="redo-stroke" title="Redo stroke" aria-label="Redo stroke">↷</button></div><div class="brush-row"><label for="brush-size">${setup.mode==='push'?'手掌宽度':'工具大小'}</label><input type="range" id="brush-size" min="${setup.min}" max="${setup.max}" value="${setup.size}"/><output id="brush-size-value">${setup.size}</output><span class="station-only">${setup.mode==='push'?'仅用于粗塑':'本站专用工具'}</span></div>${paintMarkup}</div></aside></div><div class="editor-bottom"><button class="primary-button" id="save-editor">保存并离开 <span>→</span></button><span>${state.freeRun?'烧成后自动收进相册。':'完成制作后先到窑炉烧制，再到交付台评分。'}</span></div>`, editorHints());
  // F″：说明收进右栏折叠区，画布优先。
  const more=$('task-body').querySelector('.editor-more');
  if(more){
@@ -399,8 +503,22 @@ if(saveEditorBtn&&$('task-footer')){$('task-footer').prepend(saveEditorBtn);}
 syncPanelOpen();
  drawSculpture($('editor-target'),state.target,{background:false});requestAnimationFrame(sizeEditor);
  const refZoom=$('task-body').querySelector('.ref-zoom');if(refZoom){const zoom=()=>openRefLightbox();refZoom.onclick=zoom;refZoom.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();zoom();}};}
-  document.querySelectorAll('[data-free-pick]').forEach(b=>{b.onclick=()=>{const id=b.dataset.freePick||null;if((state.freeForm||null)===id)return;if(!state.setFreeForm(id)){toast('这一件已经开始塑形，先做完再换器型。','warn');return;}save();closeTask();openEditor(station);toast(id?'器型参考已换成：'+L((designById(id)||{}).name||{zh:'这件',en:'this form'}):'继续做空白器。');};});
 const editor=attachEditor($('sculpt-canvas'),state,{mode:setup.mode,defaultColor:paintDefault,loupe:$('tool-loupe'),zoomChip:$('canvas-zoom'),canInteract:()=>focused&&!document.hidden&&!helpOpen,onHint:message=>{if($('tool-hint').textContent!==message)$('tool-hint').textContent=message;},onChange:()=>{$('work-status').textContent='正在制作…';sfx.shape(setup.mode);tickShape();},onFinish:()=>{updatePaintCoverage();$('work-status').textContent='已保存';sfx.shape(null);save();refreshSteps(state);},defaults:{guides:true,symmetric:!(station==='wheel'&&state.stationLevel('clay')<=1)}});activeTask.editor=editor;activeTask.station=station;editor.setRadius(setup.size);
+ const formButtons=[...$('task-body').querySelectorAll('[data-free-pick]')];
+ for(const button of formButtons)button.onclick=()=>{
+  const form=button.dataset.freePick||null;
+  if(form===state.freeForm)return;
+  editor.finish();
+  if(!state.setFreeForm(form))return;
+  for(const option of formButtons){
+   const active=option===button;
+   option.classList.toggle('on',active);option.setAttribute('aria-pressed',String(active));
+  }
+  if(refZoom)refZoom.setAttribute('aria-label',form?`放大查看器型参考：${L(designById(form)?.name)}`:'放大查看器型参考');
+  drawSculpture($('editor-target'),state.target,{background:false});
+  editor.render();
+  save();
+ };
  function updatePaintCoverage(){
   const label=$('paint-coverage');
   if(!label)return;
@@ -481,7 +599,7 @@ function mountRefire(){
   block.remove();releaseStoke();sound('fire');save();updateKiln();$('stoke-button').focus({preventScroll:true});
  };
 }
-function announceKiln(){if(!state.kilnResult)return;save();sound('strike',state.kilnResult.grade);sound('coin');}
+function announceKiln(){if(!state.kilnResult)return;updateUI();sound('strike',state.kilnResult.grade);}
 function updateKiln(){
  if(activeTask?.kind!=='kiln')return;
  const k=state.kiln,result=k?null:state.kilnResult,heat=state.kilnProgress();
@@ -505,7 +623,7 @@ function updateKiln(){
  for(const zone of ['perfect','good','fair']){
   const value=seconds[zone];
   $('kiln-time-'+zone).textContent=value.toFixed(1)+'s';
-  $('kiln-fill-'+zone).style.width=Math.min(100,value/FIRE_DURATION*100)+'%';
+  $('kiln-fill-'+zone).style.width=Math.min(100,value/(state.kiln?.duration??state.kilnResult?.duration??FIRE_DURATION)*100)+'%';
  }
  $('kiln-band-label').textContent=result?'完美占比 '+Math.round(ratio*100)+'%':'完美带 ±'+(bands.perfect*100).toFixed(1)+'% · 成功带 ±'+(bands.good*100).toFixed(0)+'%';
  $('kiln-caption').textContent=result?'完美 '+seconds.perfect.toFixed(1)+'s + 成功 '+seconds.good.toFixed(1)+'s，'+(result.refired?'窑变倍率':'首烧倍率')+' ×'+result.multiplier+'。':k?(k.stoking?'鼓风中：窑温上升，松开空格降温。':'降温中：按住空格或按钮把指针推回带内。'):'按住空格鼓风，松开降温。让指针留在金色完美带内。';
@@ -518,15 +636,15 @@ function updateKiln(){
 }
 function openReview(){if(!tutorialGate('serve'))return;
  if(nearest?.id!=='serve')return;if(state.kiln){toast('作品正在烧制，请返回窑炉。','deny');return;}if(!state.canWork){openJourney();return;}if(!state.hasClay){toast('先带上你制作的瓷器，再到这里评分。','deny');return;}if(!state.hasShape||!state.preFireReady){toast(state.pendingPreFire==='underglaze'?'请先到上色台完成上色，再烧制提交。':'请先到塑形台完成制胚，再烧制提交。');return;}
- taskShell('review',`${state.sceneInfo.name} · ${currentOrderLabel()}`,'看看这件作品吧',(state.craft==='monochrome'?'这一单是单色釉：只用一种颜色，把纹样画一遍；釉由窑炉自动施。评分由形状 65% 和上色 35% 组成。':'评分由形状 65% 和上色 35% 组成。')+'达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。',`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false,variant:state.kilnResult?.variant})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${state.legacyPaintTarget?thumbnail(state.target,336,{background:false}):presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
+ taskShell('review',`${state.sceneInfo.name} · ${currentOrderLabel()}`,'看看这件作品吧',(state.craft==='monochrome'?'这一单是单色釉：只用一种颜色，把纹样画一遍；釉由窑炉自动施。评分由形状 65% 和上色 35% 组成。':'评分由形状 65% 和上色 35% 组成。')+ (state.experience&&!state.repaint?'达到 80% 即通过练习。练习可获得硬币，文物仿制进度由挑战推进。':'达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。'),`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false,variant:state.kilnResult?.variant})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${state.legacyPaintTarget?thumbnail(state.target,336,{background:false}):presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
  $('keep-working').onclick=closeTask;$('confirm-review').onclick=submit;
  if(state.canRefire()){const note=document.createElement('p');note.className='kiln-note';note.textContent='还想试窑变：回窑炉再烧一次即可，只改釉色、不动分数。';document.querySelector('.review-pair')?.after(note);}
  if(!state.canSubmit){$('confirm-review').disabled=true;$('confirm-review').textContent=state.kiln?'请先完成烧制':'请先到窑炉烧制';}
  mountStationInfo('serve');
 }
 function submit(){
- syncClocks();const result=state.submit();if(!result.valid){if(result.reason==='firing-required')toast('请先到窑炉完成烧制，再提交作品。','deny');return;}save();sound(result.passed?'strike':result.earned?'coin':'fail');
- const next=result.practice||state.sceneComplete?'前往贴画台':result.passed?'查看下一关':'再试一次';
+ syncClocks();const result=state.submit();if(!result.valid){if(result.reason==='firing-required')toast('请先到窑炉完成烧制，再提交作品。','deny');return;}save();sound(result.passed?'success':'fail');if(!result.passed&&result.earned)sound('coin');
+ const next=result.passed?'选择练习或挑战':'再试一次';
  const piece=result.recorded,displayed=piece&&state.cabinetSlots().includes(piece);
  const keepLabel=displayed?'留在展示柜':'留待陈列';
  // 逐工序细分：形制/上色两个总项保留原样，后面按工序各加一行（没有这道工序的单不显示）。
@@ -534,9 +652,9 @@ function submit(){
  const layerLabel={underglaze:'釉下彩 · 纹样召回',glaze:'釉层覆盖',onglaze:'釉上彩 · 纹样召回'};
  const layerRows=['underglaze','glaze','onglaze'].map(step=>Number.isFinite(layers[step])?`<div class="score-detail layer-detail"><span>${layerLabel[step]}</span><b>${layers[step].toFixed(1)}%</b></div><div class="score-meter layer-meter"><span style="width:${layers[step]}%"></span></div>`:'').join('');
  const scoreRows=`<div class="score-detail"><span>形状 · 权重 65%</span><b>${result.shape.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.shape}%"></span></div>${!Number.isFinite(result.paint)?'':`<div class="score-detail"><span>上色 · 权重 35%</span><b>${result.paint.toFixed(1)}%</b></div><div class="score-meter"><span style="width:${result.paint}%"></span></div>`}${layerRows}`;
- taskShell('result',`${SCENES[result.scene].name} · ${result.practice?(patternsOfScene(result.scene).some(order=>order.id===result.design)?'重做本站订单':'非遗体验课'):`第 ${result.level} 关`}`,result.passed?'作品通过啦！':'再完善一点，就更好了',result.passed?'现在出售可领取报价，留展可获得离线收益。':'本关需要达到 80%。这次获得的硬币保留，领取新瓷泥后继续尝试。',`<div class="result-layout"><div class="result-images"><figure><img src="${thumbnail(result.pixels,336,{variant:result.kiln?.variant})}" alt="提交的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[result.design]}" alt="参考作品"/><figcaption>订单参考</figcaption></figure></div><div class="score-card ${result.passed?'pass':'fail'}"><span class="score-label">相似度</span><strong>${result.score.toFixed(1)}<small>%</small></strong><b>${result.passed?'已通过':'未通过 · 重新尝试'}</b><p>通关标准 80%</p></div></div><details class="settlement-details" open><summary>结算详情</summary>${scoreRows}${result.kiln?`<div class="kiln-verdict grade-${result.kiln.grade}">${result.kiln.refired&&!result.refire?'存档火候':'首烧火候'} ${result.kiln.label} · 金币 ×${result.kiln.multiplier}</div>`:''}${result.refire?`<div class="kiln-verdict grade-${result.refire.grade}">窑变火候 ${result.refire.label} · 倍率 ×${result.refire.multiplier} · 窑变加成 +${result.refireBonus} 币</div>`:''}${result.kiln?.variant?`<div class="kiln-variant ${result.kiln.variant.failed?'failed':''}">窑变 · ${result.kiln.variant.glaze}釉 · 稀有度 ${ratingLabel(result.kiln.variant.rarity)}${result.kiln.variant.failed?'（这一窑没烧住，颜色留了第一次的）':''}</div>`:''}<div class="reward-breakdown"><span>基础价值 <b>${result.baseEarned}</b> 币</span><span>${result.kiln.refired&&!result.refire?'火候加成':'首烧加成'} <b>+${result.kilnBonus}</b> 币</span><span>交付台加成 <b>+${result.serveBonus}</b> 币</span><span>效率奖励 <b>+${result.efficiencyBonus}</b> 币</span><span>首次通关 <b>+${result.firstPassBonus}</b> 币</span>${result.kilnSaleBonus?`<span>窑变售价加成 <b>+${result.kilnSaleBonus}</b> 币</span>`:''}</div><div class="efficiency-result"><b>${result.efficiency.qualified?'效率达标 · +20%':'原有收益完整保留'}</b><span>效率用时 ${formatElapsed(result.efficiency.elapsedMs)} / ${formatElapsed(result.efficiency.limitMs)}</span></div></details><div class="earnings-banner"><b id="result-price">${piece?`${result.price} <small>币</small>`:`+${result.earned} <small>硬币</small>`}</b><span id="result-price-label">${piece?'作品售价':'本次到账'}</span></div><p class="purchase-note" id="result-disposition" role="status">${piece&&!displayed?'展示柜已满，留存作品可在腾出柜格后摆上。':''}</p><div class="task-action-row">${piece?`<button class="primary-button" id="result-sell">立即出售 · ${result.price} 币</button>`:''}<button class="${piece?'secondary':'primary'}-button" id="result-next">${piece?keepLabel:next}</button></div>`);
+ taskShell('result',`${SCENES[result.scene].name} · ${result.practice?(patternsOfScene(result.scene).some(order=>order.id===result.design)?'重做本站订单':'非遗体验课'):`第 ${result.level} 关`}`,result.passed?'作品通过啦！':'再完善一点，就更好了',result.passed?'现在出售可领取报价，留展可获得离线收益。':'本关需要达到 80%。这次获得的硬币保留，领取新瓷泥后继续尝试。',`<div class="result-layout"><div class="result-images"><figure><img src="${thumbnail(result.pixels,336,{variant:result.kiln?.variant})}" alt="提交的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${presetImages[result.design]}" alt="参考作品"/><figcaption>订单参考</figcaption></figure></div><div class="score-card ${result.passed?'pass':'fail'}"><span class="score-label">相似度</span><strong>${result.score.toFixed(1)}<small>%</small></strong><b>${result.passed?'已通过':'未通过 · 重新尝试'}</b><p>通关标准 80%</p></div></div><details class="settlement-details" open><summary>结算详情</summary>${scoreRows}${result.kiln?`<div class="kiln-verdict grade-${result.kiln.grade}">${result.kiln.refired&&!result.refire?'存档火候':'首烧火候'} ${result.kiln.label} · 金币 ×${result.kiln.multiplier}</div>`:''}${result.refire?`<div class="kiln-verdict grade-${result.refire.grade}">窑变火候 ${result.refire.label} · 倍率 ×${result.refire.multiplier} · 窑变加成 +${result.refireBonus} 币</div>`:''}${result.kiln?.variant?`<div class="kiln-variant ${result.kiln.variant.failed?'failed':''}">窑变 · ${result.kiln.variant.glaze}釉 · 稀有度 ${ratingLabel(result.kiln.variant.rarity)}${result.kiln.variant.failed?'（这一窑没烧住，颜色留了第一次的）':''}</div>`:''}<div class="reward-breakdown"><span>基础价值 <b>${result.baseEarned}</b> 币</span><span>${result.kiln.refired&&!result.refire?'火候加成':'首烧加成'} <b>+${result.kilnBonus}</b> 币</span><span>交付台加成 <b>+${result.serveBonus}</b> 币</span><span>效率奖励 <b>+${result.efficiencyBonus}</b> 币</span><span>首次通关 <b>+${result.firstPassBonus}</b> 币</span>${result.shopBonus?`<span>货架加成 <b>+${result.shopBonus}</b> 币</span>`:''}${result.kilnSaleBonus?`<span>窑变售价加成 <b>+${result.kilnSaleBonus}</b> 币</span>`:''}</div><div class="efficiency-result"><b>${result.efficiency.qualified?'效率达标 · +20%':'原有收益完整保留'}</b><span>效率用时 ${formatElapsed(result.efficiency.elapsedMs)} / ${formatElapsed(result.efficiency.limitMs)}</span></div></details><div class="earnings-banner"><b id="result-price">${piece?`${result.price} <small>币</small>`:`+${result.earned} <small>硬币</small>`}</b><span id="result-price-label">${piece?'作品售价':'本次到账'}</span></div><p class="purchase-note" id="result-disposition" role="status">${piece&&!displayed?'展示柜已满，留存作品可在腾出柜格后摆上。':''}</p><div class="task-action-row">${piece?`<button class="primary-button" id="result-sell">立即出售 · ${result.price} 币</button>`:''}<button class="${piece?'secondary':'primary'}-button" id="result-next">${piece?keepLabel:next}</button></div>`);
  activeTask.result=result;
- $('result-next').onclick=()=>{if(result.practice||state.sceneComplete)openJourney();else openBrief();};
+ $('result-next').onclick=openSupply;
  if(piece)$('result-sell').onclick=()=>{
   const coins=state.sellPiece(piece);
   if(coins===null)return;
@@ -562,34 +680,38 @@ function submit(){
  updateUI();if(result.passed)confetti();enrichResult(result);
 }
 function openSupply(){if(!tutorialGate('clay'))return;
- if(!state.canWork){openJourney();return;}
+ if(!state.canWork&&!state.freeUnlocked){openJourney();return;}
  const options=state.orderOptions();
- const choosable=options.length>0;
- const order=state.preset;
- let selected=options.find(option=>option.design===(state.hasClay?order.id:state.choice))||options[0];
- const body=choosable?supplyPickerMarkup(options,selected,presetImages,L):`<div class="supply-layout"><section class="supply-preview"><span class="board-label">订单参考图</span><img src="${presetImages[order.id]}" alt="${L(order.name)}"/><h3>${L(order.name)}</h3><p><span>工坊进度</span> · ${state.scenePassed} / ${ORDERS_PER_SCENE}</p></section><section class="supply-details"><h3>领取完整瓷泥</h3><p>领取瓷泥后，依次塑形、雕刻、上色，再烧制交付。</p></section></div>`;
- taskShell('supply',choosable?`${state.sceneInfo.name} · 已通关`:` ${state.sceneInfo.name} · 第 ${state.orderLevel} 关`,choosable?'选课或订单':'从一块瓷泥开始','',body);
+ const current=state.hasClay||state.repaint||state.phase==='practice'?state.preset:state.dailyLesson;
+ let selected=options.find(option=>!option.locked&&option.design===current.id)||options[0];
+ const body=supplyPickerMarkup(options,selected,presetImages,L);
+ taskShell('supply',`${state.sceneInfo.name} · 文物仿制 ${state.scenePassed} / ${ORDERS_PER_SCENE}`,'选择练习或挑战','',body);
  const actions=Object.assign(document.createElement('div'),{className:'task-action-row supply-actions'});
- const brief=choosable?(state.hasClay?'<button class="secondary-button" id="supply-brief">继续当前作品</button>':''):'<button class="secondary-button" id="supply-brief">查看订单</button>';
+ const brief=state.hasClay?'<button class="secondary-button" id="supply-brief">继续当前作品</button>':'';
  actions.innerHTML=`${brief}<button class="primary-button" id="fresh-clay">${state.hasClay?'重新领取瓷泥':'领取完整瓷泥'} <span aria-hidden="true">→</span></button>${state.freeUnlocked?'<button class="secondary-button free-entry" id="supply-free">自由创作 · 空白坯</button>':''}`;
  $('task-footer').prepend(actions);
  if($('supply-free'))$('supply-free').onclick=()=>{freeReturn='supply';closeTask();openFree();};
  if($('supply-brief'))$('supply-brief').onclick=openBrief;
- mountStationInfo('clay',{showTimer:!choosable});
- if(choosable){
-  const cards=[...$('task-body').querySelectorAll('[data-supply-choice]')];
+ mountStationInfo('clay',{showTimer:false});
+  const cards=[...$('task-body').querySelectorAll('[data-supply-choice]:not(:disabled)')];
   cards.forEach(button=>{button.onclick=()=>{
    selected=options.find(option=>option.design===button.dataset.supplyChoice);
    $('supply-choice-image').src=presetImages[selected.design];
    $('supply-choice-name').textContent=L(selected.name);
    $('supply-choice-limit').textContent=`效率时限 ${selected.minutes} 分`;
+   refreshSupplyAction();
    for(const card of cards){
     const active=card===button;
     card.classList.toggle('current',active);
     card.setAttribute('aria-pressed',String(active));
    }
   };});
- }
+ const refreshSupplyAction=()=>{
+  const label=selected?.lesson?'开始练习':selected?.passed?'重做文物仿制':'挑战文物仿制';
+  $('fresh-clay').textContent=label+' →';
+ };
+ refreshSupplyAction();
+ $('fresh-clay').disabled=!!state.kiln;
  $('fresh-clay').onclick=()=>{
   syncClocks();
   const choice=selected?(selected.lesson?{lesson:selected.design}:{level:selected.level}):null;
@@ -599,7 +721,6 @@ function openSupply(){if(!tutorialGate('clay'))return;
  };
 }
 function openRestart(choice=null){
- if(nearest?.id!=='clay'){toast('请到取泥台领取新瓷泥。','deny');return;}
  if(!state.canWork){openJourney();return;}
  taskShell('restart','重新制作','换一块新瓷泥？','当前作品会重置，已通过的关卡、藏品与硬币会保留。',`<div class="task-action-row"><button class="secondary-button" id="cancel-restart">保留作品</button><button class="primary-button" id="confirm-restart">领取新瓷泥 <span>↺</span></button></div>`);
  $('cancel-restart').onclick=openSupply;
@@ -679,6 +800,11 @@ let albumView={scope:'scene',filter:'all',open:null};
 let albumReturn=null,freeReturn=null;
 function albumDate(at){return at?new Date(at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}):'未记录';}
 function albumTitle(entry){return entry.name||L(entry.title)||'未命名';}
+const escapeAlbumText=text=>String(text).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+function refreshAlbumCount(){
+ const badge=$('view-album')?.querySelector('b');
+ if(badge)badge.textContent=`${state.albumEntries({scene:state.scene}).length} 件`;
+}
 function albumStatus(entry){return entry.kind==='free'?'自由创作':entry.sold?'已售出':entry.displayed?'已陈列':'未陈列';}
 function albumEntriesNow(){
  const scene=albumView.scope==='scene'?state.scene:null;
@@ -687,8 +813,8 @@ function albumEntriesNow(){
 function albumDetail(entry){
  const page=entry.kind==='order'?ATLAS_PAGES.find(p=>p.scene===entry.scene&&p.level===entry.level):null;
  return `<div class="album-detail">
-  <label class="album-field"><span>作品名</span><input type="text" maxlength="20" value="${entry.name.replace(/"/g,'&quot;')}" placeholder="${L(entry.title)}" data-album-name="${entry.key}"/></label>
-  <label class="album-field"><span>心得</span><textarea maxlength="120" rows="2" placeholder="想写点什么？" data-album-note="${entry.key}">${entry.note}</textarea></label>
+  <label class="album-field"><span>作品名</span><input type="text" maxlength="20" value="${escapeAlbumText(entry.name)}" placeholder="${L(entry.title)}" data-album-name="${entry.key}"/></label>
+  <label class="album-field"><span>心得</span><textarea maxlength="120" rows="2" placeholder="想写点什么？" data-album-note="${entry.key}">${escapeAlbumText(entry.note)}</textarea></label>
   <div class="album-detail-actions">
    <button type="button" class="secondary-button" data-album-save="${entry.key}">保存资料</button>
    ${page?`<button type="button" class="secondary-button" data-album-atlas="${page.id}">查看对应文物</button>`:''}
@@ -697,7 +823,7 @@ function albumDetail(entry){
   </div></div>`;
 }
 function albumRow(entry){
- const open=albumView.open===entry.key,title=albumTitle(entry),score=entry.kind==='free'?'':`${entry.score.toFixed(1)} 分`;
+ const open=albumView.open===entry.key,title=escapeAlbumText(albumTitle(entry)),score=entry.kind==='free'?'':`${entry.score.toFixed(1)} 分`;
  return `<article class="album-row${open?' open':''}">
   <button type="button" class="album-thumb" data-album-zoom="${entry.key}" aria-label="放大查看 ${title}"><img src="${pieceImage({thumb:entry.thumb,variant:entry.variant,legacy:false},112)}" alt=""/></button>
   <div class="album-meta"><strong>${title}</strong><small>${L(SCENES[entry.scene].name)} · ${albumDate(entry.at)}${score?' · '+score:''} · ${albumStatus(entry)}</small></div>
@@ -706,6 +832,7 @@ function albumRow(entry){
  </article>`;
 }
 function openAlbum(patch={}){
+ refreshAlbumCount();
  Object.assign(albumView,patch);
  const entries=albumEntriesNow(),total=state.albumEntries({scene:albumView.scope==='scene'?state.scene:null}).length;
  const chips=(list,current,attr)=>list.map(([value,label])=>`<button type="button" class="album-chip${current===value?' on':''}" data-${attr}="${value}" aria-pressed="${current===value}">${label}</button>`).join('');
@@ -750,6 +877,7 @@ function openFree(){
   syncClocks();
   if(state.hasClay&&state.freeRun)state.restart();
   if(!state.collectFree()){toast('现在还不能领：手上还有别的活。','deny');return;}
+  state.learning.free.take=true;
   save();sound('clay');closeTask();
   toast('空白泥胚已领取：先去塑形台塑形（可挑器型参考），再上色、进窑。');
  };
@@ -839,14 +967,14 @@ function openSettlement(settlement){
 
 function openCityMap(){
  if(!started)return;
- taskShell('citymap','景德镇 · 四站游历图','你的瓷都足迹','完成当前工坊的三单后，本站图鉴收录满 2 页即可前往其它工坊。','<div id="city-map-content"></div>','游戏探索路线 · 当前关卡、硬币与瓷器进度自动保存');
- activeTask.cityMap=createCityMap($('city-map-content'),{state,onSelect:async index=>{if(!await prepareScene(index))return false;closeTask();toast('已抵达 '+PLACES[index].shortName);return true;},onContinue:()=>closeTask(),onReplay:()=>{closeTask();started=false;opening.show(true,'map');}});
+ taskShell('citymap','景德镇 · 四站游历图','你的瓷都足迹','本站三单全通后，地图站点数字变为勾。','<div id="city-map-content"></div>','游戏探索路线 · 当前关卡、硬币与瓷器进度自动保存');
+ activeTask.cityMap=createCityMap($('city-map-content'),{state,onSelect:async index=>{if(!await prepareScene(index))return false;closeTask();toast('已抵达 '+PLACES[index].shortName);return true;},onContinue:()=>closeTask(),onReplay:()=>{closeTask();started=false;music.setScene(null);opening.show(true,'map');}});
  const mapRow=$('task-body').querySelector('.task-action-row');if(mapRow)$('task-footer').prepend(mapRow);
 }
 
 function requestNewGame(){
  taskShell('restart','重新开启旅程','从第一间工坊重新开始？','会清空本次旅程的关卡、硬币和四件藏品。', '<div class="task-action-row"><button class="secondary-button" id="cancel-new">取消</button><button class="primary-button" id="confirm-new">重新开始</button></div>');
- $('cancel-new').onclick=closeTask;$('confirm-new').onclick=()=>{state=new SculptureChallenge();started=true;closeOverlay($('welcome'));updateUI();opening.show(true);started=false;closeTask();};
+ $('cancel-new').onclick=closeTask;$('confirm-new').onclick=()=>{state=new SculptureChallenge();started=true;closeOverlay($('welcome'));updateUI();music.setScene(null);opening.show(true);started=false;closeTask();};
 }
 function confetti(){for(let i=0;i<25;i++){const e=document.createElement('div');e.className='confetti';e.style.cssText=`left:60%;top:40%;background:${['#315fa9','#e1bc76','#d5a0ba'][i%3]};--dx:${Math.cos(i*2.4)*(100+i*7)}px;--dy:${140+Math.sin(i*7)*140}px;animation-delay:${i*.02}s`;$('app').append(e);setTimeout(()=>e.remove(),3000);}}
 function stationMessage(id){return {clay:'领取完整瓷泥',wheel:'推压瓷泥，调整形状',carve:'用刻刀去除多余瓷泥',paint:'选择颜色，亲手绘制',kiln:state.kilnResult?'查看火候结果':state.kiln?'继续烧制瓷器':(touchUI()?'烧制瓷器 · 按住鼓风':'烧制瓷器 · 按住空格鼓风'),serve:state.canWork?'提交作品并评分':'购买贴画与制作成品',cabinet:'整理本站展示柜'}[id];}
@@ -883,13 +1011,21 @@ function bindRotatedRange(slider,onInput) {
  };
 }
 
-function openStation(id){if(activeTask||helpOpen||!started)return;const access=state.stationAccess(id);if(!access.allowed){guidance.deny(access);if(!touchUI()||!document.documentElement.hasAttribute('data-phone'))toast(access.reason,'deny');return;}sound();if(id==='cabinet'){openCabinet();return;}if(!state.canWork){openJourney();return;}({clay:openSupply,wheel:()=>openEditor('wheel'),carve:()=>openEditor('carve'),paint:()=>openEditor('paint'),glaze:()=>openEditor('glaze'),kiln:openKiln,serve:openReview,cabinet:openCabinet})[id]();}
+function openStation(id){if(activeTask||helpOpen||!started)return;const access=state.stationAccess(id);if(!access.allowed){guidance.deny(access);if(!touchUI()||!document.documentElement.hasAttribute('data-phone'))toast(access.reason,'deny');return;}sound();if(id==='cabinet'){openCabinet();return;}if(!state.canWork&&!(id==='clay'&&state.freeUnlocked)){openJourney();return;}({clay:openSupply,wheel:()=>openEditor('wheel'),carve:()=>openEditor('carve'),paint:()=>openEditor('paint'),glaze:()=>openEditor('glaze'),kiln:openKiln,serve:openReview,cabinet:openCabinet})[id]();}
 window.addEventListener('keydown',e=>{
  const key=e.key.toLowerCase();
  // 灯箱等 <dialog> 打开时让浏览器自己处理 Esc，避免顺手把下层面板一起关掉。
  if(document.querySelector('dialog[open]'))return;
  if(changelogOpen){if(key==='escape'){e.preventDefault();hideChangelog();}return;}
  if(!started){if(key==='escape'){e.preventDefault();opening?.skip();}else if(key==='enter'&&$('welcome').dataset.openingStage==='map'&&e.target.tagName!=='BUTTON'){e.preventDefault();$('start-button').click();}return;}
+ // 相机模式独占键盘：WASD 会把镜头带走，所以除这几键外一律吃掉。
+ if(camera.active){
+  if(key==='escape'){e.preventDefault();camera.close();return;}
+  if(key==='p'&&!e.repeat){e.preventDefault();camera.shoot();return;}
+  if(key==='1'||key==='2'||key==='3'){e.preventDefault();camera.presetIndex(Number(key)-1);return;}
+  return;
+ }
+ if(key==='/'&&!activeTask&&!helpOpen){e.preventDefault();if(!e.repeat)enterCamera();return;}
  if(key==='escape'){e.preventDefault();if(helpOpen)hideHelp();else if(activeTask)closeTask();return;}
  if(key===' '&&activeTask?.kind==='kiln'&&!helpOpen){e.preventDefault();if(e.repeat||document.hidden||!focused)return;changeStoke('space',true);return;}
  if(helpOpen||document.hidden||!focused)return;
@@ -933,7 +1069,7 @@ if(joystick){
 }
 // 输入方式：大屏走键盘，小屏/触屏走摇杆；旋屏按钮只在小屏出现。
 const panelTapCooldown=createPanelTapCooldown();
-const transitionButtons='#settings-button,#settings-done,#touch-interact,#close-task,#close-help,#help-done,#close-changelog,#changelog-done,#help-button,#task-help,#upgrades-button,#map-button,#changelog-button,#rotate-button,#brief-done,#view-brief,#keep-working,#confirm-review,#result-sell,#result-next,#save-editor,#supply-brief,#fresh-clay,#confirm-restart,#cancel-restart,#open-journey,#start-button,#start-selected,#skip-opening,#unfold-map,#fire-button,[data-changelog-open]';
+const transitionButtons='#settings-button,#settings-done,#touch-interact,#close-task,#close-help,#help-done,#close-changelog,#changelog-done,#help-menu-guide,#task-help,#upgrades-button,#map-button,#changelog-button,#rotate-button,#brief-done,#view-brief,#keep-working,#confirm-review,#result-sell,#result-next,#save-editor,#supply-brief,#fresh-clay,#confirm-restart,#cancel-restart,#open-journey,#start-button,#start-selected,#skip-opening,#unfold-map,#fire-button,[data-changelog-open]';
 function panelState(){return [activeTask,helpOpen,changelogOpen,started,traveling,isRotated(),state.kiln,$('welcome').dataset.openingStage];}
 document.addEventListener('click',event=>{
  if(!touchUI()||!document.documentElement.hasAttribute('data-phone')||isRotated()||innerWidth>=innerHeight||event.detail===0)return;
@@ -1087,7 +1223,7 @@ let heroCarousel=null;
 function mountHero(host){heroCarousel?.dispose();heroCarousel=host?createHeroCarousel(host):null;updateSoundButtons();refreshLang();}
 opening=createOpening($('welcome'),{getState:()=>state,onStart:enterGame,onNewGame:()=>{started=true;requestNewGame();},onPorcelain:mountHero});
 // 回到开场：先关掉所有面板，再让开场重新出现；不重置存档。
-function returnToOpening(){closeTask();hideHelp();setMoreMenu(false);started=false;traveling=false;world.setInteractionEnabled(false);opening?.show(true);}
+function returnToOpening(){closeTask();hideHelp();setMoreMenu(false);started=false;traveling=false;music.setScene(null);world.setInteractionEnabled(false);opening?.show(true);}
 $('home-button').onclick=()=>returnToOpening();
 // 容器返回键：先关面板，再回开场，最后才真的退出，避免一按就退出游戏。
 const pushBack=()=>{try{history.pushState({terraBack:1},'');}catch{}};
@@ -1100,7 +1236,7 @@ window.addEventListener('popstate',()=>{
 });
 document.addEventListener('click',e=>{if(e.target.closest('[data-lang-toggle]'))toggleLang();});
 function refreshLang(){document.querySelectorAll('[data-lang-toggle]').forEach(b=>{b.textContent=langButtonLabel();if(b.id==='lang-toggle')labelToolbar(b.id);b.setAttribute('aria-label',document.documentElement.lang==='en'?'切换到中文':'Switch to English');});}
-onLangChange(()=>{refreshLang();refreshSettingsLabel();if(activeTask?.kind==='atlas')atlasPanel.refresh();});initI18n();refreshLang();refreshSettingsLabel();
+onLangChange(()=>{refreshLang();refreshSettingsLabel();if(activeTask?.kind==='atlas')atlasPanel.refresh();if(activeTask?.kind==='shop')activeTask.shop?.relocalize();});initI18n();refreshLang();refreshSettingsLabel();
 if(import.meta.env.DEV)window.__terra={get state(){return state;},stations:STATIONS.map(s=>({id:s.id,x:s.x,z:s.z,w:s.w,d:s.d})),teleport:id=>{const s=STATIONS.find(v=>v.id===id);if(!s)return false;world.player.group.position.x=s.x;world.player.group.position.z=s.z+s.d/2+0.62;return true;},world,sfx,music,closeTask,showHelp,hideHelp,openStation,openKiln,openUpgrades,syncClocks,openJourney,openCityMap,setLang,toggleLang,enter:enterGame,openChangelog,toggleRotate:rot=>void toggleRotate(rot),coach:{enable:enableCoach,restart:()=>{enableCoach();tutorialKey='';updateTutorial();}},refresh:()=>updateUI()};
 installPreviewRetry($('app'));updateUI();requestAnimationFrame(frame);maybeShowChangelog();
 // 切后台/退出前把去抖中的存档落盘，容器里可能随时冻结页面
