@@ -1,4 +1,6 @@
-# Terra · 景德镇瓷器之旅
+# 开窑啦！· 景德镇瓷器之旅
+
+江西·景德镇文旅融合项目。制作团队：**釉见**。
 
 一个沿景德镇手绘地图展开的 Three.js 陶瓷工坊游戏。首页欣赏四件成品，新旅程自主选择首个工坊，在四处地点各完成三单，购买贴画并贴到瓷碗上，最后收藏四件作品。
 
@@ -29,7 +31,7 @@ npm run dev
 
 点击“进入地图介绍”查看 Blender 制作的四站实时 3D 全景及工匠制瓷演示。悬停暂停自动切站，继续自转；拖动或方向键可控制视角。展示使用独立实例，离开时释放资源。新旅程的“跳过介绍”进入选站页，选定后点击“从这里开始”；有存档时可继续当前工坊。页面不会自行进入游戏。
 
-背景音乐使用 `src/assets/pottery backround music.wav`。首次鼠标、键盘或触屏交互后，以 20% 音量循环播放，切换页面不会重头播放；页面隐藏时暂停。首页和游戏顶部的声音开关同步控制背景音乐与行走、制作、窑火等音效，开关偏好保存在本地。
+开场播放原曲 `src/assets/pottery backround music.wav`。四站使用原曲不同段落的循环版本，分别调整速度和音色，实际切站时淡入淡出。首次交互后启用播放，页面隐藏时暂停。首页和游戏顶部的声音开关同步控制背景音乐与行走、制作、窑火等音效，开关偏好保存在本地。
 
 游戏内“地图”和每站完成后的转场继续使用原始手绘路线图。未解锁的站点可以查看介绍，不能跳关。“重播地图开场”保留当前作品和进度。贴花后先保存下一站，再展示转场，刷新不会重复扣费或发奖。
 
@@ -118,6 +120,30 @@ Ctrl/Cmd + Z 撤销本站最近一笔；Ctrl/Cmd + Shift + Z 重做；[ / ] 或�
 
 原手作编辑仍是 112 × 112 的正面瓷泥表面，角色携带的模型对应实际编辑轮廓；不是体积陶泥模拟。游戏运行无需外部字体或图片服务。
 
+## 字体与字集
+
+正文与界面用 975 圆体子集（`src/assets/fonts/xz-round-subset.woff2`）；游戏字标、开场大标题和队伍名用站酷快乐体子集
+（`src/assets/fonts/zcool-kuaile-title.woff2`，只含「开窑啦！釉见」六个字形，约 1.3 KB）。两者都本地托管，不连字体 CDN。
+
+改了中文文案之后重新打包圆体子集：
+
+```sh
+npm run font:check   # 报出缺哪些字（源码注释里的字也算取字来源）
+npm run font:round   # 重新扫 src/、index.html、CHANGELOG.md 并重建子集
+```
+
+`npm test` 里的字体用例会在缺字时失败，忘跑会在测试阶段暴露。快乐体只有几个字，直接用 Google Fonts 按字取子集：
+
+```powershell
+$chars = '开窑啦！釉见'
+$ua    = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'
+$api   = 'https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&text=' + [uri]::EscapeDataString($chars)
+$css   = (Invoke-WebRequest $api -Headers @{'User-Agent'=$ua} -UseBasicParsing).Content
+$url   = [regex]::Match($css, 'url\((https://[^)]+)\)').Groups[1].Value
+Invoke-WebRequest $url -Headers @{'User-Agent'=$ua} -OutFile 'src\assets\fonts\zcool-kuaile-title.woff2' -UseBasicParsing
+```
+
+两套字体均为 SIL OFL 1.1，许可文本见 `src/assets/fonts/OFL-*.txt`。
 ## 验证
 
 先运行 `npm run dev`，然后执行当前维护的验证入口：
