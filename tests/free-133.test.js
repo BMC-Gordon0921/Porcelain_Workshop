@@ -169,6 +169,7 @@ test('老档兼容：1.3.1/1.3.2 的 free.works 读得进，旧 draft 字段忽�
  freeRun(c,c.freeForms()[0].id);
  const saved=JSON.parse(JSON.stringify(c.serialize()));
  const work=saved.free.works[0];
+ delete saved.sceneProgress[0].freeRun;
  // 老档没有 shelf / run，只有 draft + works
  const legacy={...saved,free:{draft:{scene:0,form:work.form,pixels:work.thumb},works:[work]}};
  const back=SculptureChallenge.restore(legacy);
@@ -205,7 +206,15 @@ test('空白泥胚：取泥台只发一团泥，器型参考在塑形台挑（�
  assert.notDeepEqual(c.piece.pixels,before,'换器型会换一块新泥');
  assert.equal(c.startStation('wheel'),true);
  c.shapeEdits=1;
- assert.equal(c.setFreeForm('band-pot'),false,'已经塑过形就不许再换器型');
+ const shaped=c.piece.pixels.slice(),guide=c.target.slice();
+ assert.equal(c.setFreeForm('band-pot'),true,'塑形后也可换参考');
+ assert.deepEqual(c.piece.pixels,shaped);
+ assert.notDeepEqual(c.target,guide);
+ assert.equal(c.hasShape,true);
+ assert.equal(c.setFreeForm(null),true);
+ assert.deepEqual(c.piece.pixels,shaped);
+ assert.ok(c.target.every(v=>v===0),'可以关掉器型参考');
+ assert.deepEqual(reload(c).piece.pixels,shaped);
 });
 
 test('存读之后窑变，同一件只更新釉面，不会多记一件',()=>{
@@ -223,4 +232,54 @@ test('存读之后窑变，同一件只更新釉面，不会多记一件',()=>{
  assert.equal(reopened.kilnResult.refired,true);
  assert.equal(reopened.freeWorks.length,1,'窑变只更新这一件的釉面');
  assert.equal(reopened.freeShelf(0).length,1);
+});
+
+test('自由作品出窑后和重新读档都稳定指向展示柜',()=>{
+ const c=cleared();
+ freeRun(c,'band-pot');
+ assert.equal(c.nextStation(),'cabinet');
+ assert.equal(c.stationAccess('serve').allowed,false);
+ assert.equal(c.stationAccess('serve').next,'cabinet');
+ assert.equal(c.stationAccess('wheel').next,'cabinet');
+ const reopened=reload(c);
+ assert.equal(reopened.nextStation(),'cabinet');
+ assert.ok(reopened.fire('normal',{second:true}));
+ assert.equal(reopened.nextStation(),'kiln');
+ reopened.tick(12);
+ assert.equal(reopened.nextStation(),'cabinet');
+ assert.equal(reopened.albumEntries({scene:0,filter:'free'}).length,1);
+});
+
+test('旧档同一作品只计一次，复烧保留制作日期和相册作品 ID',()=>{
+ const c=cleared();
+ const work=freeRun(c,'band-pot');
+ const saved=c.serialize();
+ const copy={...saved.free.works[0],name:'null'};
+ saved.free.works.push(copy);
+ saved.free.shelf[0].push(work.id,work.id);
+ saved.free.run.workId=null;
+ delete saved.sceneProgress[0].freeRun;
+ const back=SculptureChallenge.restore(saved);
+ assert.equal(back.freeShelf(0).length,1);
+ assert.equal(back.albumEntries({scene:0,filter:'free'}).length,1);
+ assert.equal(back.albumEntries({scene:0,filter:'free'})[0].name,'');
+ assert.equal(back.albumEntries({scene:0,filter:'free'})[0].title.zh,'自由创作');
+ assert.ok(back.fire('normal',{second:true}));
+ back.tick(12);
+ assert.equal(back.freeWorks.length,1);
+ assert.equal(back.freeWorks[0].id,work.id);
+ assert.equal(back.freeWorks[0].at,work.at);
+});
+
+test('跨工坊保留自由创作归属且不会带到新站',()=>{
+ const c=cleared();
+ assert.ok(c.collectFree('band-pot'));
+ assert.ok(c.selectScene(1));
+ assert.equal(c.freeRun,null);
+ const back=reload(c);
+ assert.equal(back.freeRun,null);
+ assert.ok(back.selectScene(0));
+ assert.equal(back.freeRun.form,'band-pot');
+ assert.equal(back.freeRun.scene,0);
+ assert.equal(back.hasClay,true);
 });

@@ -21,13 +21,46 @@ function cleared(){
  return c;
 }
 
-test('通关前取泥台没有选单，照旧按顺序领泥',()=>{
- const c=new SculptureChallenge({tutorial:false});
- assert.deepEqual(c.orderOptions(),[]);
- assert.equal(c.collectClay(),true);
+test('日常练习不推进文物进度，正式挑战按顺序开放',()=>{
+ let c=new SculptureChallenge({tutorial:false});
+ assert.deepEqual(c.orderOptions().filter(o=>o.lesson).map(o=>o.design),PRESETS.map(p=>p.id));
+ assert.deepEqual(c.orderOptions().filter(o=>!o.lesson).map(o=>o.locked),[false,true,true]);
+ assert.equal(c.collectClay({level:3}),false);
+ const practice=pass(c,{lesson:PRESETS.at(-1).id});
+ assert.equal(practice.practice,true);
+ assert.equal(practice.firstPassBonus,0);
+ assert.equal(c.scenePassed,0);
+ assert.equal(c.atlasPages(),0);
+ assert.equal(c.collectClay({level:1}),true);
+ c=reload(c);
  assert.equal(c.orderLevel,1);
- assert.equal(c.collectClay({level:3}),true,'通关前传进来的选择要被忽略');
- assert.equal(c.orderLevel,1);
+ assert.equal(c.experience,false);
+ const challenge=pass(c,{level:1});
+ assert.equal(challenge.practice,false);
+ assert.ok(challenge.firstPassBonus>0);
+ assert.equal(c.scenePassed,1);
+ assert.equal(c.atlasPages(),1);
+ assert.equal(c.dailyLesson.id,PRESETS[1].id);
+ assert.deepEqual(c.orderOptions().filter(o=>!o.lesson).map(o=>o.locked),[false,false,true]);
+ assert.equal(pass(c,{level:1}).extra,true);
+ assert.equal(c.scenePassed,1);
+ assert.equal(c.collectClay({level:3}),false);
+});
+
+test('通关后还没落签也能练习和重做，读档保留正在制作的单',()=>{
+ let c=new SculptureChallenge({tutorial:false});
+ for(let level=1;level<=3;level++)pass(c,{level});
+ assert.equal(c.phase,'ready');
+ assert.equal(c.collectClay({lesson:true}),true);
+ c=reload(c);
+ assert.equal(c.hasClay,true);
+ assert.equal(c.experience,true);
+ const lesson=pass(c,{lesson:true});
+ assert.equal(lesson.practice,true);
+ const replay=pass(c,{level:2});
+ assert.equal(replay.extra,true);
+ assert.equal(replay.firstPassBonus,0);
+ assert.equal(c.scenePassed,3);
 });
 
 test('通关后清单列出全部体验课与本站三单',()=>{

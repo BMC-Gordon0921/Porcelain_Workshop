@@ -175,7 +175,7 @@ test('a lesson keeps its own slot and lower quote without advancing the formal o
  pass(c,false);
  const [lesson]=c.pieces;
  assert.equal(lesson.practice,true);
- assert.equal(lesson.price,24);
+ assert.equal(lesson.price,136);
  assert.equal(c.money,0);
  assert.equal(c.atlasPages(),0);
  assert.equal(c.canSelectScene(1),false);
@@ -189,14 +189,14 @@ test('a lesson keeps its own slot and lower quote without advancing the formal o
  assert.equal(c.pieces.length,2);
  const order=c.pieces.find(p=>!p.practice);
  assert.equal(order.level,lesson.level);
- assert.equal(c.saleQuote(order),180);
+ assert.equal(c.saleQuote(order),360);
  assert.equal(pageView(firstPage,c.pieces).piece,order);
  const restored=reload(c);
  const restoredLesson=restored.cabinetSlots()[0];
  assert.equal(restoredLesson.practice,true);
  const before=restored.money;
- assert.equal(restored.sellPiece(restoredLesson),24);
- assert.equal(restored.money,before+24);
+ assert.equal(restored.sellPiece(restoredLesson),136);
+ assert.equal(restored.money,before+136);
  assert.equal(restored.sellPiece(restoredLesson),null);
  assert.equal(restored.atlasPages(),1);
 });

@@ -34,11 +34,9 @@ export function updateQuestRail(state,handlers){
  S=state;H=handlers;watchPanels();
  const rail=document.querySelector('.commissions');if(!rail)return;
  const p=Math.min(progress(state),4);
- // 自由创作没有交付台，也不出硬币：任务板换成四步说明，参考图卡藏起来。
+ // 自由创作没有交付台，也不出硬币：任务板换成四步说明。
  const free=!!state.freeRun;
- const refCard=rail.querySelector('.reference-card');
- if(refCard)refCard.hidden=free;
- const key=[state.scene,state.level,state.attempt,p,state.money,state.phase,state.canWork?1:0,free?1:0].join('|');
+ const key=[state.scene,state.level,state.attempt,p,state.money,state.phase,state.canWork?1:0,free?1:0,state.nextStation()].join('|');
  let board=rail.querySelector('.quest-board');
  if(!board){
   board=document.createElement('section');board.className='quest-board';
@@ -49,7 +47,7 @@ export function updateQuestRail(state,handlers){
  if(key===sig)return;sig=key;
  const done=p>=4,step=STEPS[p],target=done?null:STATIONS.find(s=>s.id===step.id);
  if(free){
-  const steps=STEPS.slice(0,4),done4=!!state.kilnResult,step4=done4?null:steps[Math.min(p,3)];
+  const steps=STEPS.slice(0,4),done4=state.nextStation()==='cabinet',step4=done4?null:steps.find(step=>step.id===state.nextStation())||steps[Math.min(p,3)];
   board.innerHTML='<p class="quest-kicker">自由创作</p>'
    +'<b class="quest-goal">'+(done4?'这一件烧成了，已自动收进相册':step4.label+' · '+step4.what)+'</b>'
    +'<button type="button" class="quest-cta" id="quest-cta">'+(done4?'看看相册':'去'+(CTA[step4.id]||step4.label))+'<span>→</span></button>'
@@ -92,7 +90,7 @@ export function enrichResult(r){
   const next=document.getElementById('result-next');
   if(next){
    next.textContent='领新瓷泥，再试一次 →';
-   next.onclick=()=>{const ok=S&&S.collectClay();H.closeTask();H.toast(ok?'新瓷泥已就位，去塑形台开始吧。':'去取泥台领一块新瓷泥。');};
+   next.onclick=()=>{const ok=H.retryOrder(r);H.closeTask();H.toast(ok?'新瓷泥已就位，去塑形台开始吧。':'去取泥台领一块新瓷泥。');};
   }
  }
 }

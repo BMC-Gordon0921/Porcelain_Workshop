@@ -1,5 +1,5 @@
 import {mobileGuidance} from './platform/mobile-guidance.js';
-const thoughts={clay:'再揉一块好瓷泥。',wheel:'慢慢推压，轮廓会更圆润。',carve:'细节里藏着手艺。',paint:'给它添一抹釉色。',kiln:'让窑火慢慢成就它。',serve:'这件作品可以交付了。'};
+const thoughts={clay:'再揉一块好瓷泥。',wheel:'慢慢推压，轮廓会更圆润。',carve:'细节里藏着手艺。',paint:'给它添一抹釉色。',kiln:'让窑火慢慢成就它。',serve:'这件作品可以交付了。',cabinet:'这件作品已收进展示柜。'};
 const symbols={clay:'◌',wheel:'✋',carve:'✧',paint:'🖌',kiln:'♨',serve:'✦'};
 export function createGuidance(host,world){
  const layer=document.createElement('div');layer.className='guidance-layer';
@@ -21,7 +21,8 @@ export function createGuidance(host,world){
   }
   forceLeft=Math.max(0,forceLeft-dt);if(!forceLeft)forced=null;
   const access=nearest?state.stationAccess(nearest.id):null,blocked=access&&!access.allowed?access:forced;
-  const next=world.stations.find(s=>s.id===(blocked?.next||state.nextStation()));
+  const planned=state.nextStation();
+  const next=world.stations.find(s=>s.id===(planned==='cabinet'?planned:blocked?.next||planned));
   if(mobile){
    const point=playing&&next?world.project(next.x,next.labelY,next.z):null;
    const visible=point&&point.x>=16&&point.x<=host.clientWidth-16&&point.y>=32&&point.y<=host.clientHeight-12;

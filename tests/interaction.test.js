@@ -38,17 +38,17 @@ test('new input and reward copy translate including dynamic kiln verdicts',()=>{
 test('firing is mandatory, cannot be repeated, and each submission pays once',()=>{
  const c=new SculptureChallenge({tutorial:false});prepare(c,c.target);assert.equal(c.submit().reason,'firing-required');assert.equal(c.money,0);assert.equal(c.attempt,1);
  assert.equal(c.fire(),true);c.tick(2);assert.equal(c.submit().valid,false);c.tick(60);assert.equal(c.kilnResult.grade,'plain');assert.equal(c.fire(),false);assert.equal(c.setStoking(true),false);
- const r=c.submit();assert.equal(r.earned,180);assert.equal(r.baseEarned,100);assert.equal(r.kilnBonus,0);assert.equal(c.submit().valid,false);assert.equal(c.money,0);assert.equal(c.sellPiece(r.recorded),180);assert.equal(c.sellPiece(r.recorded),null);assert.equal(c.money,180);
+ const r=c.submit();assert.equal(r.earned,360);assert.equal(r.baseEarned,250);assert.equal(r.kilnBonus,0);assert.equal(c.submit().valid,false);assert.equal(c.money,0);assert.equal(c.sellPiece(r.recorded),360);assert.equal(c.sellPiece(r.recorded),null);assert.equal(c.money,360);
 });
 test('three grades multiply rewards, round to coins, and persist actual historic income',()=>{
  for(const [p,multiplier] of [[1,1],[.55,1.1],[.66,1.25]]){
   const c=new SculptureChallenge({tutorial:false});prepare(c,c.target);fire(c,p);const saved=restore(c);assert.equal(saved.canSubmit,true);assert.equal(saved.fire(),false);assert.deepEqual(saved.kilnResult,c.kilnResult);
-  const r=saved.submit();assert.equal(r.regularEarned,Math.round(100*multiplier));assert.equal(r.kilnBonus,r.regularEarned-100);assert.equal(restore(saved).results[0].earned,r.earned);const loaded=restore(saved);assert.equal(loaded.money,0);assert.equal(loaded.sellPiece(loaded.pieces[0]),r.price);
+  const r=saved.submit();assert.equal(r.regularEarned,Math.round(250*multiplier));assert.equal(r.kilnBonus,r.regularEarned-250);assert.equal(restore(saved).results[0].earned,r.earned);const loaded=restore(saved);assert.equal(loaded.money,0);assert.equal(loaded.sellPiece(loaded.pieces[0]),r.price);
  }
  const c=new SculptureChallenge({tutorial:false});prepare(c,null);
  // 分数 = 形制 65% + 上色 35%：按行切掉一部分器形、纹样保留，落到 90–99 分带。
  let total=null;for(let rows=1;rows<SIZE&&!total;rows++){const cut=c.target.map((v,i)=>Math.floor(i/SIZE)<rows?0:v);const cand=cut.map((v,i)=>c.target[i]>1?c.target[i]:v);const s=compareSculpture(cand,c.target).score;if(s>=90&&s<100)total=cand;}
- assert.ok(total,'need a 90–99 score');c.piece.pixels=total;glaze(c);fire(c,.66);assert.equal(c.submit().regularEarned,113);
+ assert.ok(total,'need a 90–99 score');c.piece.pixels=total;glaze(c);fire(c,.66);assert.equal(c.submit().regularEarned,288);
  // 烧成了但分不够 60 一样不给钱：器形全毁、只剩纹样。
  const ink=new SculptureChallenge({tutorial:false});prepare(ink,ink.target);ink.piece.pixels=ink.target.map(v=>v>1?v:0);fire(ink,.66);assert.equal(ink.submit().earned,0);
 });
@@ -81,8 +81,8 @@ test('diagonal dragging follows every pointer sample and stays reversible',()=>{
 test('three minimum passes still pay for a decal with fair firing',()=>{
  const c=new SculptureChallenge({tutorial:false});for(let level=0;level<3;level++){prepare(c,null);
   for(let rows=1;rows<SIZE;rows++){const cut=c.target.map((v,i)=>Math.floor(i/SIZE)<rows?0:v);const px=cut.map((v,i)=>c.target[i]>1?c.target[i]:v);const score=compareSculpture(px,c.target).score;if(score>=80&&score<90){c.piece.pixels=px;break;}}
-  glaze(c);fire(c);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.baseEarned,80);assert.equal(c.sellPiece(r.recorded),r.price);}
- assert.equal(c.money,468);assert.equal(c.buyDecal(),true);assert.equal(c.money,468-V12.signTiers[0].price);
+  glaze(c);fire(c);const r=c.submit();assert.equal(r.passed,true);assert.equal(r.baseEarned,210);assert.equal(c.sellPiece(r.recorded),r.price);}
+ assert.equal(c.money,936);assert.equal(c.buyDecal(),true);assert.equal(c.money,936-V12.signTiers[0].price);
 });
 
 test('首烧与窑变独立结算，存档中的复烧可以续烧',()=>{
@@ -100,15 +100,15 @@ test('首烧与窑变独立结算，存档中的复烧可以续烧',()=>{
  const r=saved.submit();
  assert.equal(r.kiln.grade,'good');
  assert.equal(r.kiln.multiplier,1.1);
- assert.equal(r.kilnBonus,10);
+ assert.equal(r.kilnBonus,25);
  assert.equal(r.refire.grade,'perfect');
  assert.equal(r.refire.multiplier,1.25);
- assert.equal(r.refireBonus,25);
- assert.equal(r.efficiencyBonus,22);
- assert.equal(r.earned,217);
- assert.equal(restore(saved).results[0].refireBonus,25);
+ assert.equal(r.refireBonus,63);
+ assert.equal(r.efficiencyBonus,55);
+ assert.equal(r.earned,453);
+ assert.equal(restore(saved).results[0].refireBonus,63);
  assert.equal(saved.money,0);
- assert.equal(r.price,217+(r.kiln.variant&&!r.kiln.variant.failed?65:0));
+ assert.equal(r.price,453+(r.kiln.variant&&!r.kiln.variant.failed?136:0));
  assert.equal(restore(saved).pieces[0].price,r.price);
  assert.equal(saved.sellPiece(r.recorded),r.price);
 });

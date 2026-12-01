@@ -79,16 +79,16 @@ test('legacy purchased decals, complete collections and historic income survive 
   if(phase==='decal')assert.equal(c.buyDecal(),false);
  }
 });
-test('three minimum passes fund a decal without efficiency or kiln bonuses',()=>{
+test('three passes fund a decal without efficiency or kiln bonuses',()=>{
  const c=new SculptureChallenge({tutorial:false});
  for(let i=0;i<ORDERS_PER_SCENE;i++){
   c.collectClay();c.shapeEdits=1;
-  // 满形制 + 远超限时：拿到 100 分底薪与首通 +60，但没有效率 +20%、也不鼓风拿火候加成。
+  // 满形制 + 远超限时：拿到 250 币基础价值与首通 +60，但没有效率 +20%、也不鼓风拿火候加成。
   c.piece.pixels=c.target.slice();
   c.advanceEfficiency(3_600_000);c.fire();c.tick(12);
-  const result=c.submit();assert.equal(result.passed,true);assert.equal(result.earned,160);assert.equal(c.sellPiece(result.recorded),160);
+  const result=c.submit();assert.equal(result.passed,true);assert.equal(result.earned,310);assert.equal(c.sellPiece(result.recorded),310);
  }
- assert.equal(c.money,480);assert.equal(c.orders.length,0);assert.equal(c.buyDecal(),true);assert.equal(c.money,480-V12.signTiers[0].price);
+ assert.equal(c.money,930);assert.equal(c.orders.length,0);assert.equal(c.buyDecal(),true);assert.equal(c.money,930-V12.signTiers[0].price);
 });
 test('manual carousel selection wraps and cancels an in-progress fade',()=>{
  const c=new HeroPlayback(4);c.tick(5.1);c.show(-1);assert.equal(c.index,3);assert.equal(c.opacity,1);assert.equal(c.fade,null);
