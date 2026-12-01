@@ -1015,18 +1015,20 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 .album-field input,.album-field textarea{padding:6px 8px;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:var(--xz-paper-0);font:inherit;font-size:var(--xz-fs-sm);color:var(--xz-ink);resize:vertical}
 .album-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .album-detail-actions small{font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
-.free-panel{display:flex;flex-direction:column;gap:12px;align-items:center}
+
+/* 自由创作：按世界分组的器型选择（v1.3.3） */
+.free-picker{display:flex;flex-direction:column;gap:14px;align-items:center}
+.free-world{display:flex;flex-direction:column;gap:6px;align-items:center}
 .free-forms{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .free-form{padding:5px 11px;border:1px solid var(--xz-line);border-radius:999px;background:var(--xz-paper-0);color:var(--xz-ink-2);font:inherit;font-size:var(--xz-fs-xs);cursor:pointer}
 .free-form.on{border-color:var(--xz-cui);background:var(--xz-qing-3);color:var(--xz-ink);font-weight:600}
-.free-stage{padding:10px;border:1px solid var(--xz-line);border-radius:var(--xz-r-md);background:var(--xz-paper-1)}
-.free-stage canvas{display:block;width:min(336px,72vw);height:auto;border-radius:var(--xz-r-sm);touch-action:none}
-.free-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:center}
-.free-colors{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.free-color{width:26px;height:26px;border:1px solid var(--xz-line);border-radius:50%;background:var(--swatch,var(--xz-paper-1));cursor:pointer}
-.free-color.on{box-shadow:0 0 0 2px var(--xz-paper-0),0 0 0 3px var(--xz-jin)}
+
+
+
+
+
+
 /* 取泥台的自由创作入口：绿色描边，和「领取瓷泥」主按钮区分开 */
 .free-entry{border-color:var(--xz-cui);color:var(--xz-cui);font-weight:600}
 .free-entry:hover{border-color:var(--xz-cui);background:var(--xz-station-mist)}
-.free-size{display:flex;align-items:center;gap:6px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
-.free-size input{width:96px}
+

@@ -26,8 +26,8 @@ import {WORKBENCHES,WORKBENCH_IDS,UPGRADE_COSTS,fireBand,fireRatio,fireGrade,FIR
 import {createKilnPreview} from './kiln-view.js';
 import {PLACES} from './places.js';
 import {createOpening, createCityMap} from './city-map.js';
-import {SculptureChallenge, PRESETS, CAMPAIGN_PRESETS, DESIGNS, createTarget, KILN_GRADES, compareSculpture, SIZE, PALETTE, COLOR_NAMES} from './sculpture.js';
-import {paletteForTarget} from './assets/data/materials.js';
+import {SculptureChallenge, PRESETS, CAMPAIGN_PRESETS, DESIGNS, createTarget, KILN_GRADES, compareSculpture, SIZE, PALETTE, COLOR_NAMES, designById} from './sculpture.js';
+import {FREE_COLORS, paletteForTarget} from './assets/data/materials.js';
 import {V12} from './assets/data/v12.js';
 import {PAINT_TOOLS,paintTool,paintToolTier} from './assets/data/paint-tools.js';
 import {SAVE_KEY, SCENES, ORDERS_PER_SCENE} from './campaign.js';
@@ -40,7 +40,8 @@ import {pieceImage} from './piece-image.js';
 import {attachEditor, thumbnail, drawSculpture} from './sculpture-view.js';
 import {decalImage} from './decals.js';
 import {createCabinetPreview} from './cabinet-preview.js';
-import {FREE_COLORS,createFreeEditor} from './free-studio.js';
+// 自由创作的色板：全部彩料 + 瓷白，不看目标纹样（v1.3.3 起画什么由玩家决定）。
+const FREE_PALETTE=FREE_COLORS.map(index=>({index,hex:PALETTE[index],name:{zh:COLOR_NAMES[index]||'彩料',en:COLOR_NAMES[index]||'Colour'}}));
 import {createWorld, STATIONS} from './world.js';
 import {createHeroCarousel} from './hero-carousel.js';
 import {initI18n, setLang, toggleLang, onLangChange, langButtonLabel, getLang} from './i18n.js';
@@ -355,7 +356,7 @@ function openEditor(station){
  // 上色台只有一次：烧成之后不再开（stationLock 的 fired 挡在前面）。
  const p=state.preset;
  // 色板 = 这一单目标里真正出现的材料：任一笔都画得出来，也不会给出目标里没有的颜色。
- const palette=station==='paint'?paletteForTarget(state.target):[];
+ const palette=station==='paint'?(state.freeRun?FREE_PALETTE:paletteForTarget(state.target)):[];
  const paintDefault=palette.find(m=>m.index>1)?.index??palette[0]?.index??1;
  const paintDefaultName=palette.find(m=>m.index===paintDefault)?.name.zh??'';
   // 透明釉只换一个名字，不换数据：写进釉层的仍是本站釉色那一号（不给一处显示加第二种釉层状态）。
@@ -379,16 +380,20 @@ syncPanelOpen();
   if(!label)return;
   const percent=Math.floor(state.paintCoverage*1000)/10;
   const ready=state.hasAppliedPaint;
+  // 自由创作没有目标纹样可比，只报「画没画」，不给覆盖率。
+  if(state.freeRun){label.textContent=getLang()==='en'?`Free study · ${ready?'ready to fire':'paint whatever you like'}`:`自由创作 · ${ready?'画完就可以入窑':'想画什么就画什么'}`;return;}
   label.textContent=getLang()==='en'?`Pattern coverage ${percent}% · ${ready?'Ready to fire':'Apply paint to unlock the kiln'}`:`纹样覆盖 ${percent}% · ${ready?'可入窑':'上色后可入窑'}`;
  }
  updatePaintCoverage();
   // 实时形状分（E017）：节流 200ms，别让玩家推完一整套还不知道差多少。
+  // 自由创作不评形状：没有参考轮廓可比，这一格干脆不出现。
   const shapeReadout=document.createElement('div');
   shapeReadout.className='shape-readout';
   shapeReadout.innerHTML='<span>形状</span><b>—</b>';
-  (document.querySelector('.brush-row')||document.querySelector('.editor-tools')||document.querySelector('.editor-more')||document.querySelector('.editor-panel'))?.append(shapeReadout);
+  if(!state.freeRun)(document.querySelector('.brush-row')||document.querySelector('.editor-tools')||document.querySelector('.editor-more')||document.querySelector('.editor-panel'))?.append(shapeReadout);
   let shapeAt=0;
   function tickShape(){
+    if(state.freeRun)return;
     const now=performance.now();
     if(now-shapeAt<200)return;
     shapeAt=now;
@@ -645,7 +650,7 @@ function openDecal(){
 const ALBUM_SCOPES=[['scene','本站'],['all','全部工坊']];
 const ALBUM_FILTERS=[['all','全部'],['free','自由创作']];
 let albumView={scope:'scene',filter:'all',open:null};
-let albumReturn=null,freeReturn=null,freeEditor=null,freeApi=null,freePendingForm=null,freeColor=6,freeSize=5;
+let albumReturn=null,freeReturn=null;
 function albumDate(at){return at?new Date(at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}):'未记录';}
 function albumTitle(entry){return entry.name||L(entry.title)||'未命名';}
 function albumStatus(entry){return entry.kind==='free'?'自由创作':entry.sold?'已售出':entry.displayed?'已陈列':'未陈列';}
@@ -705,54 +710,39 @@ function openAlbum(patch={}){
 }
 function openFree(){
  if(!state.freeUnlocked){toast('本站三单都交付过之后才能自由创作。','deny');return;}
- const forms=state.freeForms(),draft=state.freeDraft;
- const form=draft?forms.find(f=>f.id===draft.form):null;
- if(!draft&&!freePendingForm&&forms.length)state.beginFree(forms[0].id);
- const active=state.freeDraft;
- taskShell('free',`${state.sceneInfo.name} · 自由创作`,'自由创作 · 空白坯',
-  '选一个你交付过的器型，从空白坯开始画自己的纹样。松手就会自动保存，随时可以回来接着画。',
-  `<div class="free-panel">
-   <div class="free-forms">${forms.map(f=>`<button type="button" class="free-form${active&&active.form===f.id?' on':''}" data-free-form="${f.id}" aria-pressed="${!!active&&active.form===f.id}">${L(f.name)}</button>`).join('')}</div>
-   <div class="free-stage"><canvas id="free-canvas" width="336" height="336" aria-label="自由创作画板"></canvas></div>
-   <div class="free-tools">
-    <div class="free-colors">${FREE_COLORS.map(v=>`<button type="button" class="free-color${v===freeColor?' on':''}" data-free-color="${v}" style="--swatch:${PALETTE[v]}" title="${COLOR_NAMES[v]||'颜色'}" aria-label="${COLOR_NAMES[v]||'颜色'}"></button>`).join('')}</div>
-    <label class="free-size"><span>笔刷</span><input type="range" id="free-size" min="1" max="14" value="${freeSize}"/></label>
-    <button type="button" class="secondary-button" id="free-undo">撤销</button>
-    <button type="button" class="secondary-button" id="free-redo">重做</button>
-   </div>
-   ${freePendingForm&&(!active||active.form!==freePendingForm)?`<p class="purchase-note">换器型要先放弃手上这张草稿：再点一次「${L((forms.find(f=>f.id===freePendingForm)||{}).name||'')}」就会换成新的一张。</p>`:''}
-  </div>`,
-  `<div class="task-action-row"><button class="secondary-button" id="free-back">${freeReturn==='supply'?'回到取泥台':'回到相册'}</button><button class="secondary-button" id="free-discard">放弃草稿</button><button class="primary-button" id="free-finish">完成并入册</button></div>`);
- const paint=()=>{if(!state.freeDraft)return;freeEditor=createFreeEditor(state.freeDraft);
-  freeApi=attachEditor($('free-canvas'),freeEditor,{mode:'paint',defaultColor:freeColor,onChange:()=>{},onFinish:()=>{state.saveFreeDraft(freeEditor.piece.pixels);save();},onHint:()=>{},defaults:{guides:false,line:false,bar:true}});
-  freeApi.setRadius(freeSize);freeApi.setColor(freeColor);
- };
- paint();
+ // 手上压着订单作品时不能开空白坯；压着自己的自由作品则可以（烧成了就换新泥，没烧成先做完）。
+ if(state.hasClay&&!state.freeRun){toast('手上还有一件订单作品，先做完或到取泥台重来。','deny');return;}
+ const forms=state.freeForms();
+ const done=state.hasClay&&!!state.kilnResult;
+ let picked=forms[0]?.id||null;
+ const groups=SCENES.map((scene,i)=>({scene,i,list:forms.filter(f=>f.scene===i)})).filter(g=>g.list.length);
+ const body=groups.length
+  ?`<div class="free-picker">${groups.map(g=>`<section class="free-world"><span class="board-label">${L(g.scene.name)}${g.i===state.scene?' · 本站':''}</span><div class="free-forms">${g.list.map(f=>`<button type="button" class="free-form${f.id===picked?' on':''}" data-free-form="${f.id}" aria-pressed="${f.id===picked}">${L(f.name)}</button>`).join('')}</div></section>`).join('')}<p class="purchase-note">领一块空白泥胚，之后走正常流程：塑形 → 上色（八色全开）→ 进窑。烧成后自动收进相册，并摆到展示柜第四层。</p></div>`
+  :'<p class="purchase-note">还没有可选的器型：先把某个工坊的三单都交付了。</p>';
+ taskShell('free',`${state.sceneInfo.name} · 自由创作`,'自由创作 · 空白坯','这里不接订单。选一个器型，领一块空白泥胚，塑成什么样、画成什么样都随你：不评形状，不计效率，也不出硬币。',body);
+ const actions=Object.assign(document.createElement('div'),{className:'task-action-row'});
+ actions.innerHTML=`<button class="secondary-button" id="free-back">${freeReturn==='supply'?'回到取泥台':'回到相册'}</button><button class="primary-button" id="free-take" ${picked?'':'disabled'}>${done?'再做一件 · 领取空白泥胚':'领取空白泥胚'} <span aria-hidden="true">→</span></button>`;
+ $('task-footer').prepend(actions);
  document.querySelectorAll('[data-free-form]').forEach(b=>b.onclick=()=>{
-  const id=b.dataset.freeForm,current=state.freeDraft;
-  if(current&&current.form!==id&&freePendingForm!==id){freePendingForm=id;openFree();toast('再点一次就会放弃当前草稿、换成新器型。','warn');return;}
-  if(!state.beginFree(id,{force:true})){toast('这个器型还没解锁：做过一单同款才能自由画。','deny');return;}
-  freePendingForm=null;save();openFree();
+  picked=b.dataset.freeForm;
+  document.querySelectorAll('.free-form').forEach(el=>{const on=el===b;el.classList.toggle('on',on);el.setAttribute('aria-pressed',String(on));});
  });
- document.querySelectorAll('[data-free-color]').forEach(b=>b.onclick=()=>{freeColor=Number(b.dataset.freeColor);document.querySelectorAll('.free-color').forEach(el=>el.classList.toggle('on',el===b));freeApi?.setColor(freeColor);});
- $('free-size').oninput=e=>{freeSize=Number(e.target.value);freeApi?.setRadius(freeSize);};
- $('free-undo').onclick=()=>{freeApi?.undo();};
- $('free-redo').onclick=()=>{freeApi?.redo();};
  $('free-back').onclick=()=>{const back=freeReturn;freeReturn=null;if(back==='supply')openSupply();else openAlbum(albumReturn||{});};
- $('free-discard').onclick=()=>{if($('free-discard').dataset.confirm!=='1'){$('free-discard').dataset.confirm='1';$('free-discard').textContent='确定放弃？';return;}state.discardFree();save();toast('草稿已放弃。','ok');openAlbum(albumReturn||{});};
- $('free-finish').onclick=()=>{
-  if(!state.freeDraft||!freeEditor)return;
-  state.saveFreeDraft(freeEditor.piece.pixels);
-  const work=state.finishFree();
-  if(!work){toast('这张草稿已经入册过了。','deny');return;}
-  save();sound('coin');toast('已入册：可以去相册改名、写心得。','ok');openAlbum({filter:'all',open:work.id});
+ $('free-take').onclick=()=>{
+  if(!picked)return;
+  syncClocks();
+  if(state.hasClay&&state.freeRun)state.restart(); // 上一件已经入册，换一块新泥
+  if(!state.collectFree(picked)){toast('这件现在还不能领：手上还有别的活。','deny');return;}
+  save();sound('clay');closeTask();
+  toast('空白泥胚已领取：先去塑形台塑形，再上色、进窑。');
  };
 }
 
 function openCabinet(){
  const scene=state.scene,sign=state.signInfo(scene),mult=state.signMultiplier(scene),cab=state.cabinetOf(scene),open=state.cabinetOpenSlots(scene),
   max=state.cabinetMaxLevel(scene),cost=state.cabinetUpgradeCost(scene),slots=state.cabinetSlots(scene),
-  archive=state.pieces.filter(p=>p.scene===scene),mine=archive.filter(p=>!p.sold),loose=mine.filter(p=>!cab.slots.includes(state.cabinetKey(p))),perTier=V12.cabinet.slotsPerTier,empty=slots.findIndex(v=>!v);
+  archive=state.pieces.filter(p=>p.scene===scene),mine=archive.filter(p=>!p.sold),loose=mine.filter(p=>!cab.slots.includes(state.cabinetKey(p))),perTier=V12.cabinet.slotsPerTier,empty=slots.findIndex(v=>!v),
+  shelfFreely=state.freeShelf(scene);
  const grid=Array.from({length:V12.cabinet.tiers*perTier},(_,i)=>{
   if(i>=open)return `<div class="cabinet-slot locked" aria-hidden="true"><small>第 ${Math.floor(i/perTier)+1} 层</small></div>`;
   const piece=slots[i];
@@ -763,13 +753,14 @@ function openCabinet(){
  taskShell('cabinet',`场景 ${state.scene+1} / 4 · 本站展示柜`,`展示柜 Lv${cab.level} · ${open} 格`,
   `这台柜子只装本工坊的作品，新作品会自动入柜；题签档位决定最高能升到几层。`,
   `<div class="cabinet-panel"><div class="cabinet-quilt ${skinOn?'skinned':''}">${skinOn?`<img class="cabinet-skin" src="${decalImages[scene]}" alt="" aria-hidden="true"/>`:''}<div class="cabinet-grid" style="--cabinet-rows:${cab.level}">${grid}</div></div>
-   <div class="cabinet-controls"><div class="cabinet-block"><span class="board-label">还没摆出来的作品</span>${loose.length?`<div class="cabinet-loose">${loose.map(p=>`<button type="button" data-cabinet-place="${state.cabinetKey(p)}" ${empty<0?'disabled':''} aria-label="把 ${p.score.toFixed(1)} 分的作品摆进柜子"><img src="${pieceImage(p,144)}" alt=""/><small>${ratingLabel(pieceRarity(p))} · ${p.score.toFixed(1)}</small></button>`).join('')}</div>${empty<0?'<small class="purchase-note">柜子已经摆满，先取下一件腾出空格。</small>':''}`:`<small class="purchase-note">${mine.length?'本站作品都已经摆出来了。':archive.length?'本站作品均已售出，可在图鉴查看。':'还没有收录本站的作品：完成一单并通过评分就会自动收进来。'}</small>`}</div>
+   <div class="cabinet-controls"><div class="cabinet-block"><span class="board-label">自由作品架 · 最新三件</span>${(shelfFreely.length?`<div class="cabinet-loose free-shelf">${shelfFreely.map(w=>`<button type="button" data-album-open="${w.id}" aria-label="查看这件自由创作"><img src="${pieceImage({thumb:w.thumb,scene:w.scene,variant:w.variant},144)}" alt=""/><small>${L((designById(w.form)||{}).name||{zh:'自由创作',en:'Free study'}).slice(0,10)}</small></button>`).join('')}</div>`:'')+`<small class="purchase-note">自由创作烧成后自动上架，只留最新三件；全部作品在相册里。</small>`}</div><div class="cabinet-block"><span class="board-label">还没摆出来的作品</span>${loose.length?`<div class="cabinet-loose">${loose.map(p=>`<button type="button" data-cabinet-place="${state.cabinetKey(p)}" ${empty<0?'disabled':''} aria-label="把 ${p.score.toFixed(1)} 分的作品摆进柜子"><img src="${pieceImage(p,144)}" alt=""/><small>${ratingLabel(pieceRarity(p))} · ${p.score.toFixed(1)}</small></button>`).join('')}</div>${empty<0?'<small class="purchase-note">柜子已经摆满，先取下一件腾出空格。</small>':''}`:`<small class="purchase-note">${mine.length?'本站作品都已经摆出来了。':archive.length?'本站作品均已售出，可在图鉴查看。':'还没有收录本站的作品：完成一单并通过评分就会自动收进来。'}</small>`}</div>
    <div class="cabinet-block"><span class="board-label">扩格与装扮</span><button type="button" class="secondary-button" id="cabinet-upgrade" ${cost===null||state.money<cost?'disabled':''}>${cost===null?`已达上限 Lv${max}（${sign?sign.name:'题签'}档位）`:`升到 Lv${cab.level+1} · ${cost} 币`}</button><button type="button" class="secondary-button" id="cabinet-skin" ${sign?'':'disabled'} aria-pressed="${skinOn}">${sign?(skinOn?'撤下纹样装扮':'铺上本站纹样装扮'):'签下本站题签后解锁装扮'}</button></div>
    ${sellable.length?'<div class="cabinet-block"><button type="button" class="secondary-button" id="cabinet-sell" aria-controls="cabinet-sale" aria-expanded="false">出售作品</button></div><section class="cabinet-sale" id="cabinet-sale" aria-label="出售作品" hidden></section>':''}
    <p class="purchase-note">本站离线收益 ×${mult.toFixed(1)} · ${sign?`题签：${sign.name}`:'未签题签'} · 剩余 ${state.money} 币</p></div></div>`,
   '<div class="task-action-row"><button class="secondary-button" id="album-open">作品相册</button><button class="primary-button" id="cabinet-done">回到工坊</button></div>');
  $('cabinet-done').onclick=closeTask;
  $('album-open').onclick=()=>openAlbum({open:null});
+ document.querySelectorAll('[data-album-open]').forEach(b=>b.onclick=()=>openAlbum({open:b.dataset.albumOpen}));
  if(sellable.length)setupCabinetSale(sellable);
  $('cabinet-upgrade').onclick=()=>{syncClocks();if(state.upgradeCabinet()){save();updateUI();sound('coin');openCabinet();}};
  $('cabinet-skin').onclick=()=>{if(state.toggleCabinetSkin()!==false){save();updateUI();openCabinet();}};

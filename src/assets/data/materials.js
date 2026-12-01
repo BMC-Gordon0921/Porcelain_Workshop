@@ -1,4 +1,4 @@
-﻿// 材料登记表（docs/artifact-workbench-handoff.md §1）：数组下标就是像素里存的材料号。
+// 材料登记表（docs/artifact-workbench-handoff.md §1）：数组下标就是像素里存的材料号。
 // 0 = 器外 / 无瓷；其余条目只能往末尾追加，绝不重排既有下标，否则旧存档整件变色。
 // 色名与色值只来自已批准的地点数据，不许在这里现填猜测值。
 import {PLACES} from '../../places.js';
@@ -49,6 +49,8 @@ export const underglazeIndexOfSite=sceneOrId=>{
  return materialIndexOf(`ug-${site}`);
 };
 export const materialName=(index,lang='zh')=>MATERIALS[index]?MATERIALS[index].name[lang==='en'?'en':'zh']:'';
+// 自由创作的色板（v1.3.3）：全部彩料 + 瓷白。和订单无关，上色台全开。
+export const FREE_COLORS=[1,6,7,8,9,10,11,12];
 export const materialHex=index=>MATERIALS[index]?.hex||'';
 // 色板 = 这一单目标里真正出现的材料：任一目标色号都必然可选，也不会冒出用不上的颜色。
 export function paletteForTarget(target){

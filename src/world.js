@@ -368,7 +368,7 @@ const flowerGeo=new THREE.SphereGeometry(.045,6,5),flowerMat=new THREE.MeshStand
   const key=state.hasClay&&state.piece?state.piece.design+state.piece.revision:'';if(key!==carryKey){if(carry){player.body.remove(carry);carry.traverse(m=>{if(m.userData.customRelief){m.geometry.dispose();m.material.dispose();}});}carryKey=key;if(state.hasClay&&state.piece){carry=state.piece.pixels?reliefSculpture(state.piece.pixels):sculpture(state.piece.design,state.piece.stage);carry.scale.setScalar(.45);carry.position.set(0,.86,.66);player.body.add(carry);}else carry=null;}
   const cab=state.cabinetOf?state.cabinetOf(state.scene):null;
   for(const [id,model] of Object.entries(benchModels))if(id!=='kiln'){
-   if(id==='cabinet')model.update(dt,{level:cab?.level??V12.cabinet.baseLevel,slots:state.cabinetSlots?state.cabinetSlots(state.scene):[],skin:state.cabinetSkin?state.cabinetSkin(state.scene):false,scene:state.scene,reduced});
+   if(id==='cabinet')model.update(dt,{level:cab?.level??V12.cabinet.baseLevel,slots:state.cabinetSlots?state.cabinetSlots(state.scene):[],free:state.freeShelf?state.freeShelf(state.scene):[],skin:state.cabinetSkin?state.cabinetSkin(state.scene):false,scene:state.scene,reduced});
    else model.update(dt,{level:state.stationLevel(id),reduced});
   }
   const orderKey=state.orders.map(o=>o.id).join(',');if(orderKey!==lastOrders){lastOrders=orderKey;for(const c of customers)if(!state.orders.some(o=>o.id===c.id))departing.push(c);customers=state.orders.map(o=>{let c=customers.find(c=>c.id===o.id);if(!c){const species=(DESIGNS[o.design]||PATTERN_BY_ID[o.design])?.species||'rabbit';const coats={rabbit:0xb996a0,bear:0xbc9d5e,cat:0x92a292};c=animal(root,species,7.8,3.5,coats[species]);c.id=o.id;c.group.scale.setScalar(.85);}return c;});}
