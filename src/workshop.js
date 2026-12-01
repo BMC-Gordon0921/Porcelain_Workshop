@@ -24,9 +24,9 @@ export const FIRE_COOL_RATE = .5;
 export const FIRE_START_HEAT = .42;
 const FIRE_BAND_GOOD = .12, FIRE_BAND_PERFECT = .045;
 export const FIRE_RATIO_PERFECT = .72, FIRE_RATIO_GOOD = .38;
-// scale<1 收窄火候带（窑变第二次入窑用 ×0.60，默认 1 不影响第一次烧）。
+// scale<1 收窄火候带（窑变第二次入窑用 ×0.60，默认 1 不影响第一次烧）；>1 放宽（守窑顺风道具，上限 1.5）。
 export function fireBand(level=1,scale=1){
- const bonus=Math.max(0,Math.min(2,Math.floor(level)-1)),k=Math.max(.2,Math.min(1,scale||1));
+ const bonus=Math.max(0,Math.min(2,Math.floor(level)-1)),k=Math.max(.2,Math.min(1.5,scale||1));
  return {good:(FIRE_BAND_GOOD+bonus*.012)*k,perfect:(FIRE_BAND_PERFECT+bonus*.004)*k};
 }
 const TAU=Math.PI*2;
