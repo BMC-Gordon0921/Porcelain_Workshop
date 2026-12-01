@@ -57,16 +57,8 @@
  /* 覆盖旧令牌：让所有吃变量的地方一起换肤 */
  --scene-accent:var(--xz-qing-1);
  --scene-light:var(--xz-qing-3);
- /* 站点主题色：main.js 切场景时把 PLACES[].color 写进 --xz-station，派生坯板色 */
+ /* 站点主题色：main.js 切场景时把 PLACES 的主题色 写进 --xz-station，派生坯板色 */
  --xz-station:var(--xz-qing-1);
- --xz-station-soft:color-mix(in srgb,var(--xz-station) 10%,var(--xz-paper-0));
- --xz-clay-0:color-mix(in srgb,var(--xz-station) 10%,var(--xz-paper-0));
- --xz-clay-1:color-mix(in srgb,var(--xz-station) 22%,var(--xz-paper-2));
- /* 站点色系：同一站色的四阶深浅（淡底 / 描边 / 中调 / 深调） */
- --xz-station-mist:color-mix(in srgb,var(--xz-station) 5%,var(--xz-paper-0));
- --xz-station-line:color-mix(in srgb,var(--xz-station) 30%,var(--xz-line));
- --xz-station-mid:color-mix(in srgb,var(--xz-station) 72%,var(--xz-ink));
- --xz-station-deep:color-mix(in srgb,var(--xz-station) 86%,var(--xz-ink));
  /* 窑火：烧透 / 成功 / 一般，只用朱砂与描金调，不新增色值 */
  --xz-flame-perfect:color-mix(in srgb,var(--xz-zhu) 88%,var(--xz-ink));
  --xz-flame-good:color-mix(in srgb,var(--xz-zhu) 46%,var(--xz-jin));
@@ -77,6 +69,16 @@
  --green:var(--xz-cui);
  --clay:var(--xz-zhu);
  color:var(--xz-ink);
+}
+:root,[data-panel="citymap"]{
+ --xz-station-soft:color-mix(in srgb,var(--xz-station) 10%,var(--xz-paper-0));
+ --xz-clay-0:color-mix(in srgb,var(--xz-station) 10%,var(--xz-paper-0));
+ --xz-clay-1:color-mix(in srgb,var(--xz-station) 22%,var(--xz-paper-2));
+ /* 站点色系：同一站色的四阶深浅（淡底 / 描边 / 中调 / 深调） */
+ --xz-station-mist:color-mix(in srgb,var(--xz-station) 5%,var(--xz-paper-0));
+ --xz-station-line:color-mix(in srgb,var(--xz-station) 30%,var(--xz-line));
+ --xz-station-mid:color-mix(in srgb,var(--xz-station) 72%,var(--xz-ink));
+ --xz-station-deep:color-mix(in srgb,var(--xz-station) 86%,var(--xz-ink));
 }
 
 /* ========== 2. 纸面 ========== */
@@ -184,7 +186,8 @@ button:disabled::after{display:none}
  background-image:var(--xz-grain);background-blend-mode:multiply;
  border-bottom:1px solid var(--xz-line);box-shadow:0 1px 0 color-mix(in srgb,white 65%,transparent) inset}
 .brand-mark{background:var(--xz-zhu);border-radius:7px;box-shadow:inset 0 0 0 2px var(--xz-paper-0),inset 0 0 0 3px color-mix(in srgb,white 20%,transparent),0 2px 6px color-mix(in srgb,var(--xz-ink) 15%,transparent)}
-.brand h1{font-size:clamp(30px,2.8vw,38px);letter-spacing:.01em;color:var(--xz-ink)}
+.brand h1{font-family:var(--xz-font-kuaile);font-weight:400;font-size:clamp(24px,2.4vw,34px);letter-spacing:.06em;color:var(--xz-ink);white-space:nowrap}
+.opening-brand .opening-wordmark{font:400 clamp(19px,2.4vw,30px)/1.2 var(--xz-font-kuaile);letter-spacing:.06em;color:var(--xz-ink);white-space:nowrap}
 .brand p{color:var(--xz-ink-3);letter-spacing:.28em;font-size:var(--xz-fs-xs)}
 .day-pill b{font-family:var(--xz-font-display);font-size:15px;color:var(--xz-ink)}
 .day-pill small{color:var(--xz-ink-3);letter-spacing:.16em;font-size:var(--xz-fs-xs)}
@@ -292,8 +295,9 @@ kbd{background:var(--xz-paper-0);border:1px solid var(--xz-line);border-bottom-w
 .supply-actions{justify-content:flex-end;gap:10px;margin:0}
 .supply-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px}
 .supply-choice{display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-areas:"art name" "art meta";align-items:center;column-gap:8px;padding:7px 9px;border:1px solid var(--xz-line);border-radius:var(--xz-r-sm);background:transparent;text-align:left;cursor:pointer;color:var(--xz-ink);transition:border-color .16s,background .16s}
-.supply-choice:hover{border-color:var(--xz-jin);background:color-mix(in srgb,var(--xz-jin) 7%,transparent)}
+.supply-choice:not(:disabled):hover{border-color:var(--xz-jin);background:color-mix(in srgb,var(--xz-jin) 7%,transparent)}
 .supply-choice img{grid-area:art;width:40px;height:40px;object-fit:contain;border-radius:6px;background:color-mix(in srgb,var(--xz-ink) 4%,transparent)}
+.supply-choice:disabled{color:var(--xz-ink-3);background:var(--xz-paper-1);cursor:not-allowed}
 .supply-choice .sc-name{grid-area:name;font-size:var(--xz-fs-sm);font-weight:600;line-height:1.25}
 .supply-choice .sc-meta{grid-area:meta;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
 .supply-choice.passed .sc-meta{color:var(--xz-jin)}
@@ -478,6 +482,9 @@ kbd{background:var(--xz-paper-0);border:1px solid var(--xz-line);border-bottom-w
 .atlas-passport{display:flex;gap:10px;flex-wrap:wrap}
 /* v1.2 导览牌、题签档位、展示柜 */
 .atlas-guide{display:grid;gap:3px;margin:10px 0;padding:10px 12px;border-left:3px solid var(--xz-zhu);background:var(--xz-paper-1);border-radius:0 var(--xz-r-sm) var(--xz-r-sm) 0}
+[data-panel="citymap"][data-themed-place] .atlas-guide{border-left-color:var(--xz-station);background:var(--xz-station-soft)}
+[data-panel="citymap"][data-themed-place] .atlas-detail h3,
+[data-panel="citymap"][data-themed-place] .atlas-sticker>b{color:var(--xz-station-deep)}
 .atlas-guide small{font-family:var(--xz-font-display);font-size:var(--xz-fs-xs);letter-spacing:.14em;color:var(--xz-ink-3)}
 .atlas-guide b{font-size:var(--xz-fs-sm);line-height:1.7;color:var(--xz-ink)}
 .atlas-guide span{font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
@@ -812,7 +819,7 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 @media(max-width:760px){[data-panel="citymap"] .task-footer>span{display:none}}
 
 /* ========== 16. 站点主题色：提示框随每一站的配色走 ========== */
-/* 站点色由 main.js 写进 --xz-station（places.js 的 color），这里只做取色，不再新增硬编码。 */
+/* 站点色由 main.js 写进 --xz-station，这里只做取色，不再新增硬编码。 */
 #first-workshop-hint,.mobile-hint,#mobile-guidance,
 .brief-hint,[data-panel="editor"] .brief-hint{
  color:var(--xz-ink);
@@ -1042,3 +1049,14 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 .free-form-row{display:grid;gap:8px;margin-bottom:12px}
 .free-form-note{margin:0;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
 .quest-free-note{margin:8px 0 0;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+
+.commissions .reference-card.free-reference{grid-template-areas:"img title";height:auto}
+.commissions .reference-card.free-reference>img,
+html[data-phone] .commissions .reference-card.free-reference>img{display:block;object-fit:contain}
+.brief-pair.free-brief-preview{grid-template-columns:minmax(0,1fr);justify-items:center}
+.brief-pair.free-brief-preview>figure{grid-column:1;width:100%;max-width:448px;text-align:center}
+
+.shop-summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:12px}
+.shop-summary [data-rotation]{font-variant-numeric:tabular-nums;display:inline-block;min-width:5ch}
+.shop-card .workbench-heading{flex-wrap:wrap;gap:6px}
+.shop-refresh{padding:6px 12px;font-size:var(--xz-fs-xs);align-self:center}

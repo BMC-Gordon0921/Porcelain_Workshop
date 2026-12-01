@@ -1,7 +1,7 @@
 # Opening title font
 
 `zcool-kuaile-title.woff2` is a subset of **ZCOOL KuaiLe Regular** by Liu Bingke,
-Yang Kang and Wu Shaojie. It contains the characters in `开窑啦！Fire Up the Kiln!`.
+Yang Kang and Wu Shaojie. It contains the characters in the game wordmark, the opening headline and the team wordmark (kao yao la, you jian) plus Fire Up the Kiln!.
 
 Source: https://github.com/google/fonts/tree/main/ofl/zcoolkuaile
 
