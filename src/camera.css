@@ -1,0 +1,159 @@
+/* 相机模式（v1.4.0）：只留画面和一条工具条，其余 UI 全部让位。
+   #app 的直接子元素就是顶栏 / 场景 / 订单栏 / 底栏 / 各类 overlay，只留 #world-wrap； */
+#app.is-photo > :not(#world-wrap) {
+  display: none !important;
+}
+/* 场景里除了画布本身，视角按钮、站位标签、交互提示、飘字也都收起来。 */
+#app.is-photo #world-wrap > :not(#world) {
+  display: none !important;
+}
+/* 铺满整屏：常态下 #world-wrap 给订单栏让了 310px、又给顶栏让了顶部，进相机模式全收回。
+   只藏子元素不改这几条 inset 的话，画面会被裁成居中的一块，四周留出纸色。 */
+#app.is-photo #world-wrap {
+  inset: 0 !important;
+  border-radius: 0 !important;
+}
+#app.is-photo {
+  background: var(--xz-paper-2, #ece2ca);
+}
+#app.is-photo #world {
+  cursor: crosshair;
+}
+
+.photo-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 20px);
+  padding: 7px 10px;
+  border: 1px solid var(--xz-line, #ddd0b2);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--xz-paper-0, #fdf9f0) 92%, transparent);
+  box-shadow: var(--xz-shadow-2, 0 26px 60px -24px #2b241659);
+  color: var(--xz-ink, #20262c);
+  font-family: var(--xz-font-body, sans-serif);
+  font-size: var(--xz-fs-sm, 13px);
+  backdrop-filter: blur(6px);
+  animation: photo-bar-in var(--xz-dur-mid, 240ms) var(--xz-ease-out, ease-out);
+}
+
+/* 提示挂在工具条上方：进出场给一句操作说明，拍完换成结果。 */
+.photo-status {
+  position: fixed;
+  left: 50%;
+  bottom: calc(62px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  width: max-content;
+  max-width: min(90vw, 520px);
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--xz-ink, #20262c) 78%, transparent);
+  color: var(--xz-paper-0, #fdf9f0);
+  font-family: var(--xz-font-body, sans-serif);
+  font-size: var(--xz-fs-xs, 11px);
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+}
+
+.photo-label {
+  padding-left: 4px;
+  color: var(--xz-ink-3, #7b858c);
+  font-size: var(--xz-fs-xs, 11px);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.photo-bar button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--xz-line, #ddd0b2);
+  border-radius: 999px;
+  background: var(--xz-paper-0, #fdf9f0);
+  color: var(--xz-ink, #20262c);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--xz-dur-fast, 140ms) var(--xz-ease-out, ease-out),
+    border-color var(--xz-dur-fast, 140ms) var(--xz-ease-out, ease-out);
+}
+
+.photo-bar button:hover {
+  border-color: var(--xz-qing-2, #6b93bf);
+}
+
+.photo-bar button[aria-pressed='true'] {
+  background: var(--xz-qing-0, #193a63);
+  border-color: var(--xz-qing-0, #193a63);
+  color: var(--xz-paper-0, #fdf9f0);
+}
+
+.photo-bar .photo-shoot {
+  background: var(--xz-qing-1, #26548c);
+  border-color: var(--xz-qing-1, #26548c);
+  color: var(--xz-paper-0, #fdf9f0);
+  font-weight: 600;
+}
+
+.photo-bar .photo-exit {
+  background: transparent;
+}
+
+.photo-lightbox {
+  max-width: min(92vw, 720px);
+  padding: 6px;
+  border: 1px solid var(--xz-line, #ddd0b2);
+  border-radius: var(--xz-r-md, 12px);
+  background: var(--xz-paper-0, #fdf9f0);
+  box-shadow: var(--xz-shadow-2, 0 26px 60px -24px #2b241659);
+}
+
+.photo-lightbox img {
+  display: block;
+  width: 100%;
+  border-radius: var(--xz-r-sm, 8px);
+  -webkit-touch-callout: default;
+  user-select: auto;
+}
+
+.photo-lightbox p {
+  margin: 8px 4px 4px;
+  color: var(--xz-ink-3, #7b858c);
+  font-size: var(--xz-fs-xs, 11px);
+  text-align: center;
+}
+
+@keyframes photo-bar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (max-width: 760px) {
+  .photo-bar {
+    gap: 4px;
+    padding: 6px 7px;
+    font-size: 12px;
+  }
+  .photo-bar button {
+    min-height: 30px;
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  /* 小屏放不下整条「机位」说明，只留三个档位按钮。 */
+  .photo-label {
+    display: none;
+  }
+}
