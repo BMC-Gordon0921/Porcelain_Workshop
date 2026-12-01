@@ -1008,24 +1008,16 @@ export class SculptureChallenge {
   return piece;
  }
  // ── 作品相册 / 自由创作（v1.3.3）───────────────────────────────────────
- // 器型范围跨世界：哪个世界三单齐了，它的 3 个器型就永久可选（人在世界 1 也能拿世界 0 的轮廓）。
- // 世界 0 一开局就能领空白泥胚，所以 old 的「已交付器型」口径改成了「已通关世界」。
- passedAt(scene){
-  if(scene===this.scene)return this.scenePassed;
-  return this.stamps(scene);
- }
- freeForms(){
-  const seen=new Set(),out=[];
-  for(let scene=0;scene<SCENES.length;scene++){
-   if(this.passedAt(scene)<ORDERS_PER_SCENE)continue;
-   for(const pattern of patternsOfScene(scene)){
-    if(seen.has(pattern.id))continue;
-    seen.add(pattern.id);out.push(pattern);
+  // 器型范围：全部非遗体验课器型 + 本站全部文物器型（v1.3.3 修订，不再按世界累加）。
+  freeForms(){
+   const seen=new Set(),out=[];
+   for(const design of [...PRESETS,...patternsOfScene(this.scene)]){
+    if(seen.has(design.id))continue;
+    seen.add(design.id);out.push(design);
    }
+   return out;
   }
-  return out;
- }
- get freeUnlocked(){return this.canWork&&this.freeForms().length>0;}
+  get freeUnlocked(){return this.sceneComplete&&this.canWork&&this.freeForms().length>0;}
  get freeRun(){return this.free.run;}
  get freeWorks(){return this.free.works;}
  // 展示柜第四层：本站在架的三件自由作品（最新的排前面）。
@@ -1040,23 +1032,32 @@ export class SculptureChallenge {
   this.repaint=null;
   if(this.phase==='practice')this.phase=this.finishedOrdersPhase();
   this.choice=pattern.id;this.experience=false;
-  this.free.run={scene:this.scene,form:pattern.id};
-  this.newPiece();this.hasClay=true;
-  // 自由创作不计入效率：计时器不跑，也不进 +20% 判定。
-  this.efficiency.eligible=false;
-  this.revision++;
-  return true;
- }
- // 烧成后自动入册 + 自动上架（只留最新三件在架，全部留在相册里）。
- recordFreeWork(){
-  const run=this.free.run;if(!run)return null;
-  const work={id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),scene:run.scene,form:run.form,at:Date.now(),thumb:thumbOf(this.piece.pixels),variant:this.kilnResult?.variant?restoredVariant(this.kilnResult.variant):null,name:'',note:''};
-  this.free.works.push(work);
-  const shelf=this.free.shelf[run.scene]||[];
-  this.free.shelf[run.scene]=[work.id,...shelf.filter(id=>id!==work.id)].slice(0,FREE_SHELF_SLOTS);
-  this.revision++;
-  return work;
- }
+   this.free.run={scene:this.scene,form:pattern.id,workId:null};
+   this.newPiece();this.hasClay=true;
+   // 自由创作不计入效率：计时器不跑，也不进 +20% 判定。
+   this.efficiency.eligible=false;
+   this.revision++;
+   return true;
+  }
+  // 烧成后自动入册 + 自动上架（只留最新三件在架，全部留在相册里）。
+  // 窑变复烧只更新同一件（换釉面观感），不再记第二件。
+  recordFreeWork(){
+   const run=this.free.run;if(!run)return null;
+   const thumb=thumbOf(this.piece.pixels);
+   const variant=this.kilnResult?.variant?restoredVariant(this.kilnResult.variant):null;
+   if(run.workId){
+   const known=this.freeWork(run.workId);
+   if(known){known.thumb=thumb;known.variant=variant;known.at=Date.now();this.revision++;return known;}
+   run.workId=null;
+   }
+   const work={id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),scene:run.scene,form:run.form,at:Date.now(),thumb,variant,name:'',note:''};
+   this.free.works.push(work);
+   run.workId=work.id;
+   const shelf=this.free.shelf[run.scene]||[];
+   this.free.shelf[run.scene]=[work.id,...shelf.filter(id=>id!==work.id)].slice(0,FREE_SHELF_SLOTS);
+   this.revision++;
+   return work;
+  }
  freeWork(id){return (this.free.works||[]).find(w=>w.id===id)||null;}
  deleteFreeWork(id){
   const before=this.free.works.length;

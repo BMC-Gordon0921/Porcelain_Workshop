@@ -918,7 +918,8 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 .ref-lightbox figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 16px 12px;
  border-radius:var(--xz-r-md);background-color:var(--xz-paper-0);background-image:var(--xz-grain);background-blend-mode:multiply;
  box-shadow:0 30px 60px -30px color-mix(in srgb,var(--xz-ink) 60%,transparent),0 0 0 1px color-mix(in srgb,var(--xz-station) 22%,var(--xz-line))}
-.ref-lightbox canvas{display:block;width:min(560px,84vw);height:auto}
+.ref-lightbox canvas,.ref-lightbox img{display:block;width:min(560px,84vw);height:auto}
+.ref-lightbox img{image-rendering:pixelated;border-radius:var(--xz-r-sm)}
 .ref-lightbox figcaption{font-family:var(--xz-font-body);font-size:var(--xz-fs-xs);letter-spacing:.1em;color:var(--xz-ink-3)}
 
 /* 地图页：说明文案改「点最下方 01–04」，并给上一站/下一站 */

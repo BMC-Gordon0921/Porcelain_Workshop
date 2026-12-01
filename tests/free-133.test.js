@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {SculptureChallenge, SIZE, FREE_SHELF_SLOTS, designById} from '../src/sculpture.js';
 import {FREE_COLORS, MATERIALS, materialStep} from '../src/assets/data/materials.js';
+import {V12} from '../src/assets/data/v12.js';
 
 const reload=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
 function pass(c){
@@ -36,15 +37,23 @@ function freeRun(c,form,{paint=true}={}){
  return c.freeWork(c.freeWorks[c.freeWorks.length-1].id);
 }
 
-test('器型跨已通关世界：进了世界 1 仍能选世界 0 的三个器型',()=>{
+test('器型范围：全部非遗体验课 + 本站三件文物，不给别站的文物',()=>{
+ const c=cleared();
+ const forms=c.freeForms();
+ const lessons=forms.filter(f=>f.scene===undefined),local=forms.filter(f=>f.scene===0);
+ assert.equal(lessons.length,5,'五件非遗体验课器型全开');
+ assert.deepEqual(lessons.map(f=>f.id),['band-pot','tall-pot','dot-jar','rim-pot','moon-jar']);
+ assert.equal(local.length,3,'本站三件文物器型');
+ for(const f of forms)assert.ok(designById(f.id),'每个器型都能回查到设计');
+ assert.equal(forms.length,8);
+ assert.equal(c.collectFree('moon-jar'),true,'体验课器型也能领空白泥胚');
+});
+test('没通关的世界不开放自由创作',()=>{
  const c=cleared(1);
  assert.equal(c.scene,1);
- const forms=c.freeForms();
- assert.deepEqual(forms.map(f=>f.scene),[0,0,0],'世界 1 还没通关，只给世界 0 的器型');
- assert.equal(forms.length,3);
- for(const f of forms)assert.ok(designById(f.id),'每个器型都能回查到设计');
- assert.equal(c.freeUnlocked,true);
- assert.equal(c.collectFree(forms[0].id),true,'世界 0 的器型在世界 1 也能开');
+ assert.equal(c.sceneComplete,false);
+ assert.equal(c.freeUnlocked,false,'世界 1 三单没交付，自由创作不开');
+ assert.equal(c.collectFree(c.freeForms()[0].id),false);
 });
 
 test('自由闭环：空白泥胚走正常工序，烧成后自动入册并上架',()=>{
@@ -56,7 +65,7 @@ test('自由闭环：空白泥胚走正常工序，烧成后自动入册并上�
  c.shapeEdits=1;c.piece.pixels=c.target.slice();
  assert.equal(c.pendingPreFire,'underglaze','塑完形之后还要上色');
  const run=c.freeRun;
- assert.deepEqual(run,{scene:0,form});
+ assert.deepEqual(run,{scene:0,form,workId:null});
  // 参考层只有轮廓：器内在、器外空，且没有彩绘色。
  const colors=new Set(Array.from(c.target));
  assert.ok(!Array.from(colors).some(v=>v>1),'自由创作的参考图不带彩绘颜色');
@@ -75,6 +84,22 @@ test('自由闭环：空白泥胚走正常工序，烧成后自动入册并上�
  assert.equal(entry.key,work.id);
  assert.equal(entry.displayed,true,'架上那件在相册里标成已陈列');
  assert.equal(c.canSubmit,false,'自由创作不进交付台');
+});
+
+test('窑变复烧只更新同一件，相册里不会多出一件',()=>{
+ const c=cleared();
+ const work=freeRun(c,c.freeForms()[0].id);
+ assert.equal(c.freeWorks.length,1);
+ assert.equal(c.freeShelf(0).length,1);
+ assert.equal(c.canRefire(),true);
+ assert.equal(c.fire('normal',{second:true,zone:V12.kiln.zones[1].id,glaze:V12.kiln.glazes[0].id}),true);
+ c.tick(12);
+ assert.equal(c.kilnResult.refired,true);
+ assert.equal(c.freeWorks.length,1,'复烧不再记第二件');
+ const same=c.freeWork(work.id);
+ assert.ok(same,'还是同一件');
+ assert.equal(c.freeShelf(0).length,1);
+ assert.equal(c.albumEntries({filter:'free'}).length,1);
 });
 
 test('自由创作不进经济：钱、进度、图鉴、效率都不动',()=>{

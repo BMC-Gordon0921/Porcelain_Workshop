@@ -252,6 +252,17 @@ function openRefLightbox(){
  dialog.addEventListener('close',()=>dialog.remove());
  document.body.append(dialog);dialog.showModal();
 }
+// 作品放大：相册与展示柜复用同一套 dialog（和订单参考图同一个框）。
+function openPieceLightbox(entry){
+ if(document.querySelector('.ref-lightbox'))return;
+ const dialog=document.createElement('dialog');
+ dialog.className='ref-lightbox piece-lightbox';dialog.setAttribute('aria-label','放大查看作品');
+ dialog.innerHTML=`<figure><img src="${pieceImage(entry,640,{smooth:false})}" alt=""/><figcaption>${albumTitle(entry)} · ${L(SCENES[entry.scene].name)} · ${albumDate(entry.at)} · 点击任意处关闭</figcaption></figure>`;
+ dialog.addEventListener('click',()=>closeLightbox(dialog));
+ dialog.addEventListener('cancel',event=>{event.preventDefault();closeLightbox(dialog);});
+ dialog.addEventListener('close',()=>dialog.remove());
+ document.body.append(dialog);dialog.showModal();
+}
 function openBrief(){
  if(!state.canWork){openJourney();return;}
  const p=state.preset;taskShell('brief',`${state.sceneInfo.name} · ${currentOrderLabel()} · 尝试 ${state.attempt}`,L(p.name),L(p.task),`<div class="brief-pair"><figure><span class="board-label">${state.hasClay?'你正在制作的瓷泥':'初始瓷泥'}</span><img src="${thumbnail(state.piece.pixels,448,{background:false})}" alt="当前瓷泥"/><figcaption>${state.hasClay?'保留当前作品，继续完善。':'到取泥台领取一整块瓷泥。'}</figcaption></figure><div class="brief-arrow">→</div><figure><span class="board-label">订单参考图</span><img src="${presetImages[p.id]}" alt="${L(p.name)}"/><figcaption>对照形状与釉色装饰，自由制作。</figcaption></figure></div><div class="brief-rules"><span><b>达到 80% 通关</b>未通过则重试本关，已获得硬币保留。</span><span><b>200 币起购买题签</b>解锁本站半数图鉴后即可落签。档位决定本站展示柜能升到几层、离线收益拿几倍。</span></div><div class="task-action-row"><button class="primary-button" id="brief-done">${state.hasClay?'继续制作':'去领取瓷泥'} <span>→</span></button></div>`);
@@ -673,7 +684,7 @@ function albumDetail(entry){
 function albumRow(entry){
  const open=albumView.open===entry.key,title=albumTitle(entry),score=entry.kind==='free'?'':`${entry.score.toFixed(1)} 分`;
  return `<article class="album-row${open?' open':''}">
-  <button type="button" class="album-thumb" data-album-open="${entry.key}" aria-label="展开 ${title} 的资料"><img src="${pieceImage({thumb:entry.thumb,variant:entry.variant,legacy:false},112)}" alt=""/></button>
+  <button type="button" class="album-thumb" data-album-zoom="${entry.key}" aria-label="放大查看 ${title}"><img src="${pieceImage({thumb:entry.thumb,variant:entry.variant,legacy:false},112)}" alt=""/></button>
   <div class="album-meta"><strong>${title}</strong><small>${L(SCENES[entry.scene].name)} · ${albumDate(entry.at)}${score?' · '+score:''} · ${albumStatus(entry)}</small></div>
   <button type="button" class="album-expand" data-album-open="${entry.key}" aria-expanded="${open}">${open?'收起':'资料'}</button>
   ${open?albumDetail(entry):''}
@@ -695,6 +706,7 @@ function openAlbum(patch={}){
  document.querySelectorAll('[data-album-scope]').forEach(b=>b.onclick=()=>openAlbum({scope:b.dataset.albumScope,open:null}));
  document.querySelectorAll('[data-album-filter]').forEach(b=>b.onclick=()=>openAlbum({filter:b.dataset.albumFilter,open:null}));
  document.querySelectorAll('[data-album-open]').forEach(b=>b.onclick=()=>openAlbum({open:albumView.open===b.dataset.albumOpen?null:b.dataset.albumOpen}));
+ document.querySelectorAll('[data-album-zoom]').forEach(b=>b.onclick=()=>{const entry=albumEntriesNow().find(e=>e.key===b.dataset.albumZoom);if(entry)openPieceLightbox(entry);});
  document.querySelectorAll('[data-album-save]').forEach(b=>b.onclick=()=>{
   const key=b.dataset.albumSave,name=document.querySelector(`[data-album-name="${key}"]`)?.value||'',note=document.querySelector(`[data-album-note="${key}"]`)?.value||'';
   if(state.setEntryMeta(key,{name,note})){save();toast(name.trim()?'作品名已保存。':'已恢复默认作品名。','ok');openAlbum({open:key});}
@@ -715,9 +727,9 @@ function openFree(){
  const forms=state.freeForms();
  const done=state.hasClay&&!!state.kilnResult;
  let picked=forms[0]?.id||null;
- const groups=SCENES.map((scene,i)=>({scene,i,list:forms.filter(f=>f.scene===i)})).filter(g=>g.list.length);
+ const groups=[{label:'非遗体验课',list:forms.filter(f=>f.scene===undefined)},{label:`${state.sceneInfo.name} · 本站文物`,list:forms.filter(f=>f.scene===state.scene)}].filter(g=>g.list.length);
  const body=groups.length
-  ?`<div class="free-picker">${groups.map(g=>`<section class="free-world"><span class="board-label">${L(g.scene.name)}${g.i===state.scene?' · 本站':''}</span><div class="free-forms">${g.list.map(f=>`<button type="button" class="free-form${f.id===picked?' on':''}" data-free-form="${f.id}" aria-pressed="${f.id===picked}">${L(f.name)}</button>`).join('')}</div></section>`).join('')}<p class="purchase-note">领一块空白泥胚，之后走正常流程：塑形 → 上色（八色全开）→ 进窑。烧成后自动收进相册，并摆到展示柜第四层。</p></div>`
+  ?`<div class="free-picker">${groups.map(g=>`<section class="free-world"><span class="board-label">${g.label}</span><div class="free-forms">${g.list.map(f=>`<button type="button" class="free-form${f.id===picked?' on':''}" data-free-form="${f.id}" aria-pressed="${f.id===picked}">${L(f.name)}</button>`).join('')}</div></section>`).join('')}<p class="purchase-note">领一块空白泥胚，之后走正常流程：塑形 → 上色（八色全开）→ 进窑。烧成后自动收进相册，并摆到展示柜第四层。</p></div>`
   :'<p class="purchase-note">还没有可选的器型：先把某个工坊的三单都交付了。</p>';
  taskShell('free',`${state.sceneInfo.name} · 自由创作`,'自由创作 · 空白坯','这里不接订单。选一个器型，领一块空白泥胚，塑成什么样、画成什么样都随你：不评形状，不计效率，也不出硬币。',body);
  const actions=Object.assign(document.createElement('div'),{className:'task-action-row'});
