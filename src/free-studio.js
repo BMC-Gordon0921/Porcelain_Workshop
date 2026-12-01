@@ -3,7 +3,8 @@
 // 这里把「草稿像素 + 本会话撤销栈」包成同样的形状，订单那套状态机一行都不用动。
 import {SIZE,applyBrush,freeBlank} from './sculpture.js';
 
-export const FREE_COLORS=[1,6,7,8];
+// v1.3.2 起自由创作开放全部彩料：瓷白 + 釉下青花/朱砂/翠绿 + 四站釉色彩料（赭石/影青/朱砂/藕荷）。
+export const FREE_COLORS=[1,6,7,8,9,10,11,12];
 
 export function createFreeEditor(draft,{limit=60}={}){
  const pixels=draft.pixels;

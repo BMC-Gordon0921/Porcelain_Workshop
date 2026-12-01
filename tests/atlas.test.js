@@ -55,8 +55,13 @@ test('every atlas entry has one bilingual story grounded in its featured artifac
     const story=ATLAS_STORIES[page.id];
     const featured=page.artifacts[page.hero ?? 0];
     assert.ok(featured.source?.zh && featured.source?.en, page.id);
+    const size=[...(story.observe.zh+story.tryInWorkshop.zh).replace(/\s/g,'')].length;
+    assert.ok(size>=180&&size<=220, `${page.id} Chinese length: ${size}`);
+    if(story.source)assert.match(story.source.url,/^https:\/\//,page.id);
     for (const language of ['zh', 'en']) {
-      assert.ok(story.observe[language].trim().length > 20, page.id);
+      const paragraphs=story.observe[language].split('\n\n');
+      assert.equal(paragraphs.length,2,page.id);
+      assert.ok(paragraphs.every(paragraph=>paragraph.trim().length>20),page.id);
       assert.ok(story.tryInWorkshop[language].trim().length > 15, page.id);
     }
   }

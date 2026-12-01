@@ -297,7 +297,18 @@ kbd{background:var(--xz-paper-0);border:1px solid var(--xz-line);border-bottom-w
 .supply-choice .sc-name{grid-area:name;font-size:var(--xz-fs-sm);font-weight:600;line-height:1.25}
 .supply-choice .sc-meta{grid-area:meta;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
 .supply-choice.passed .sc-meta{color:var(--xz-jin)}
-.supply-choice.current{border-color:var(--xz-jin)}
+.supply-layout-picker{align-items:start}
+.supply-picker{justify-content:flex-start;gap:14px}
+.supply-group + .supply-group{padding-top:14px;border-top:1px solid var(--xz-line)}
+.supply-picker .supply-group h3{margin:0 0 6px;font-size:var(--xz-fs-h3)}
+.supply-choice.current{border-color:var(--xz-station);box-shadow:inset 0 0 0 1px var(--xz-station);background:var(--xz-paper-1)}
+.supply-choice:focus-visible{outline:2px solid var(--xz-station);outline-offset:2px}
+@media(max-width:520px){
+ .supply-choices{grid-template-columns:1fr}
+ .supply-layout-picker .supply-preview .board-label{grid-column:2}
+ .supply-layout-picker .supply-preview img{grid-row:1 / span 2}
+}
+
 
 [data-panel="editor"].task-panel{width:min(1020px,calc(100vw - 72px))}
 [data-panel="editor"] .editor-layout{grid-template-columns:minmax(0,1fr) minmax(260px,300px);gap:20px}
@@ -1011,8 +1022,11 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 .free-stage{padding:10px;border:1px solid var(--xz-line);border-radius:var(--xz-r-md);background:var(--xz-paper-1)}
 .free-stage canvas{display:block;width:min(336px,72vw);height:auto;border-radius:var(--xz-r-sm);touch-action:none}
 .free-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:center}
-.free-colors{display:flex;gap:6px}
+.free-colors{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .free-color{width:26px;height:26px;border:1px solid var(--xz-line);border-radius:50%;background:var(--swatch,var(--xz-paper-1));cursor:pointer}
 .free-color.on{box-shadow:0 0 0 2px var(--xz-paper-0),0 0 0 3px var(--xz-jin)}
+/* 取泥台的自由创作入口：绿色描边，和「领取瓷泥」主按钮区分开 */
+.free-entry{border-color:var(--xz-cui);color:var(--xz-cui);font-weight:600}
+.free-entry:hover{border-color:var(--xz-cui);background:var(--xz-station-mist)}
 .free-size{display:flex;align-items:center;gap:6px;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
 .free-size input{width:96px}

@@ -611,7 +611,13 @@ export class SculptureChallenge {
   if(scene===this.scene)return true;
   this.finishStroke();this.sceneProgress??=Array(4).fill(null);this.sceneProgress[this.scene]=this.sceneSnapshot();
   this.scene=scene;const saved=this.sceneProgress[scene];
-  if(saved)this.restoreSceneSnapshot(saved);else{this.repaint=null;this.phase=this.isCollected()?'crafted':'levels';this.level=0;this.attempt=1;this.newPiece();}
+  if(saved){
+   this.experience=PRESETS.some(p=>p.id===saved.choice);
+   this.restoreSceneSnapshot(saved);
+  }else{
+   this.repaint=null;this.choice=null;this.experience=false;
+   this.phase=this.isCollected()?'crafted':'levels';this.level=0;this.attempt=1;this.newPiece();
+  }
   this.activeStation=null;this.setStoking(false);return true;
  }
  stationAccess(id){
@@ -672,7 +678,12 @@ export class SculptureChallenge {
  finishedOrdersPhase(){return this.isCollected()?'crafted':this.signTier()>0?'decal':'ready';}
  get preset(){const chosen=this.choice&&(patternsOfScene(this.scene).find(p=>p.id===this.choice)||PRESETS.find(p=>p.id===this.choice));if(chosen)return chosen;if(this.repaint)return patternFor(this.scene,this.repaint.level)||PRESETS[this.level];return this.phase==='practice'||this.experience?PRESETS[this.level]||PRESETS[0]:patternFor(this.scene,this.level+1)||PRESETS[this.level];}
  // 这一件对应的第几单：玩家可能挑了别的单，不能只看 this.level。
- get orderLevel(){const chosen=this.choice&&patternsOfScene(this.scene).find(p=>p.id===this.choice);return chosen?chosen.level:this.level+1;}
+ get orderLevel(){
+  const chosen=this.choice&&patternsOfScene(this.scene).find(p=>p.id===this.choice);
+  if(chosen)return chosen.level;
+  const lesson=PRESETS.findIndex(p=>p.id===this.choice);
+  return lesson>=0?lesson+1:this.level+1;
+ }
  // —— 工序（handoff §8/§9）：这一单按工艺决定走哪几道工序，完成判定只从 stepDone 进 ——
  get craft(){return craftOf(this.preset.id);}
  get steps(){return CRAFTS[this.craft].steps;}
@@ -719,17 +730,36 @@ export class SculptureChallenge {
  get orders(){return this.phase==='levels'?patternsOfScene(this.scene).filter(p=>p.level>this.level).map((p,i)=>({id:this.scene*ORDERS_PER_SCENE+this.level+i+1,design:p.id})):this.phase==='practice'?[{id:SCENES.length*ORDERS_PER_SCENE+this.submissions+1,design:this.preset.id}]:[];}
  newPiece(){this.target=createTarget(this.preset.id,this.scene);this.legacyPaintTarget=false;this.piece={design:this.preset.id,stage:'sculpting',pixels:suppliedClay(this.target,this.stationLevel('clay')),glaze:new Uint8Array(SIZE*SIZE),revision:++this.revision};this.undoStack=[];this.redoStack=[];this.pendingStroke=null;this.edits=0;this.shapeEdits=0;this.hasClay=false;this.activeStation=null;this.fired=false;this.kiln=null;this.kilnResult=null;this._fireDrift=null;this.efficiency={elapsedMs:0,limitMs:efficiencyLimitMs(this.preset.id),eligible:false};}
  // 通关后的取泥台：非遗体验课 + 本场景全部订单，任选一张。
- orderOptions(){if(!this.sceneComplete||this.completed)return [];const done=new Set(this.sceneResults.map(r=>r.level)),lesson=PRESETS[this.level]||PRESETS[0];return [{lesson:true,design:lesson.id,name:lesson.name,minutes:Math.round(efficiencyLimitMs(lesson.id)/60000),passed:false},...patternsOfScene(this.scene).map(p=>({lesson:false,level:p.level,design:p.id,name:p.name,passed:done.has(p.level),minutes:Math.round(efficiencyLimitMs(p.id)/60000)}))];}
+ orderOptions(){
+  if(!this.sceneComplete)return [];
+  const passed=new Set(this.sceneResults.map(r=>r.level));
+  const option=(preset,lesson,level)=>({
+   lesson,level,design:preset.id,name:preset.name,
+   minutes:Math.round(efficiencyLimitMs(preset.id)/60000),passed:!lesson&&passed.has(level),
+  });
+  return [...PRESETS.map((p,i)=>option(p,true,i+1)),...patternsOfScene(this.scene).map(p=>option(p,false,p.level))];
+ }
  designForClay(choice=null){
+  if(this.sceneComplete&&choice){
+   if(choice.lesson===true)return (PRESETS[this.level]||PRESETS[0]).id;
+   if(typeof choice.lesson==='string')return PRESETS.find(p=>p.id===choice.lesson)?.id??null;
+   return patternFor(this.scene,Number(choice.level))?.id??null;
+  }
   if(this.repaint)return patternFor(this.scene,this.repaint.level)?.id||null;
   if(this.phase==='practice')return (PRESETS[this.level]||PRESETS[0]).id;
-  if(!this.sceneComplete||this.completed)return this.tutorialStep?(PRESETS[this.level]||PRESETS[0]).id:(patternFor(this.scene,this.level+1)||PRESETS[0]).id;
-  if(choice?.lesson)return (PRESETS[this.level]||PRESETS[0]).id;
-  const level=Number(choice?.level);
-  if(!Number.isInteger(level)||level<1||level>ORDERS_PER_SCENE)return null;
-  return patternsOfScene(this.scene).find(p=>p.level===level)?.id||null;
+  if(!this.sceneComplete)return this.tutorialStep?(PRESETS[this.level]||PRESETS[0]).id:(patternFor(this.scene,this.level+1)||PRESETS[0]).id;
+  return this.choice||(this.completed?(patternFor(this.scene,this.level+1)||PRESETS[0]).id:null);
  }
- collectClay(choice=null){if(!this.canWork||!this.allowsStation('clay'))return false;const design=this.designForClay(choice);if(!design)return false;this.choice=design;this.experience=!patternsOfScene(this.scene).some(p=>p.id===design);this.newPiece();this.hasClay=true;this.efficiency.eligible=true;if(this.tutorialStep)this.tutorial={status:'active',step:'wheel'};return true;}
+ collectClay(choice=null){
+  if(!this.canWork||!this.allowsStation('clay'))return false;
+  const design=this.designForClay(choice);
+  if(!design)return false;
+  if(choice&&this.sceneComplete&&this.phase==='practice'){this.repaint=null;this.phase=this.finishedOrdersPhase();}
+  this.choice=design;this.experience=!patternsOfScene(this.scene).some(p=>p.id===design);
+  this.newPiece();this.hasClay=true;this.efficiency.eligible=true;
+  if(this.tutorialStep)this.tutorial={status:'active',step:'wheel'};
+  return true;
+ }
  stationLock(station){
   if(!this.canWork||!STATION_TOOLS[station])return null;
   if(!this.allowsStation(station))return 'tutorial';

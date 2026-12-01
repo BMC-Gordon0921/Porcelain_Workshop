@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {SculptureChallenge} from '../src/sculpture.js';
+import {PRESETS,SculptureChallenge} from '../src/sculpture.js';
 
 const reload=c=>SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
 function pass(c,choice){
@@ -30,22 +30,35 @@ test('通关前取泥台没有选单，照旧按顺序领泥',()=>{
  assert.equal(c.orderLevel,1);
 });
 
-test('通关后清单是体验课 + 本站三单，领泥必须先点名',()=>{
+test('通关后清单列出全部体验课与本站三单',()=>{
  const c=cleared();
  const options=c.orderOptions();
- assert.equal(options.length,4);
- assert.equal(options[0].lesson,true);
- assert.deepEqual(options.slice(1).map(o=>o.level),[1,2,3]);
- assert.ok(options.slice(1).every(o=>o.passed),'三单都标成已通过');
+ const lessons=options.filter(o=>o.lesson),orders=options.filter(o=>!o.lesson);
+ assert.deepEqual(lessons.map(o=>o.design),PRESETS.map(p=>p.id));
+ assert.deepEqual(orders.map(o=>o.level),[1,2,3]);
+ assert.ok(orders.every(o=>o.passed),'三单都标成已通过');
  assert.equal(c.collectClay(),false,'通关后不点名就不发泥');
- assert.equal(c.collectClay({lesson:true}),true);
- assert.equal(c.preset.id,options[0].design,'领到的是体验课那张纹样');
+ assert.equal(c.collectClay({lesson:'unknown'}),false);
+ for(const lesson of lessons){
+  assert.equal(c.collectClay({lesson:lesson.design}),true);
+  assert.equal(c.preset.id,lesson.design);
+  const back=reload(c);
+  assert.equal(back.preset.id,lesson.design);
+  assert.equal(back.orderLevel,lesson.level);
+  back.restart();
+  assert.equal(back.collectClay(),true);
+  assert.equal(back.preset.id,lesson.design);
+  const result=pass(c,{lesson:lesson.design});
+  assert.equal(result.level,lesson.level);
+  assert.equal(result.recorded?.level,lesson.level);
+ }
+ assert.equal(c.scenePassed,3);
 });
 
 test('重做已通过的单：不进柜子、不发首通，其余照常结算',()=>{
  const c=cleared();
  const before={money:c.money,pieces:c.pieces.length,passed:c.scenePassed,scores:c.pieces.map(p=>p.score)};
- const target=c.orderOptions().find(o=>o.level===2);
+ const target=c.orderOptions().find(o=>!o.lesson&&o.level===2);
  const r=pass(c,{level:2});
  assert.equal(r.extra,true);
  assert.equal(r.level,2);
@@ -75,4 +88,17 @@ test('挑的哪一单写进存档，读档后还是这一单',()=>{
  assert.equal(back.preset.id,design);
  assert.equal(back.orderLevel,3);
  assert.equal(back.hasClay,true);
+});
+
+test('换站时体验课选择留在原工坊，回站后继续同一课',()=>{
+ const c=cleared();
+ const lesson=PRESETS.at(-1).id;
+ assert.equal(c.collectClay({lesson}),true);
+ assert.equal(c.selectScene(1),true);
+ assert.equal(c.experience,false);
+ assert.equal(c.choice,null);
+ assert.equal(c.selectScene(0),true);
+ assert.equal(c.preset.id,lesson);
+ assert.equal(c.experience,true);
+ assert.equal(c.hasClay,true);
 });

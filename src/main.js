@@ -34,12 +34,13 @@ import {SAVE_KEY, SCENES, ORDERS_PER_SCENE} from './campaign.js';
 import {updateQuestRail,enrichResult,refreshSteps} from './redesign.js';
 import {pieceRarity} from './gallery.js';
 import {ATLAS_PAGES, unlockedCount} from './atlas.js';
+import {supplyPickerMarkup} from './supply-picker.js';
 import {createAtlasPanel} from './atlas-panel.js';
 import {pieceImage} from './piece-image.js';
 import {attachEditor, thumbnail, drawSculpture} from './sculpture-view.js';
 import {decalImage} from './decals.js';
 import {createCabinetPreview} from './cabinet-preview.js';
-import {createFreeEditor} from './free-studio.js';
+import {FREE_COLORS,createFreeEditor} from './free-studio.js';
 import {createWorld, STATIONS} from './world.js';
 import {createHeroCarousel} from './hero-carousel.js';
 import {initI18n, setLang, toggleLang, onLangChange, langButtonLabel, getLang} from './i18n.js';
@@ -150,9 +151,9 @@ function efficiencyText(){
  return `效率用时 ${formatElapsed(state.efficiency.elapsedMs)} / ${cap} · ${efficiencyRunning?'达标 +20%':'已暂停'}`;
 }
 function updateEfficiency(){const value=efficiencyText();document.querySelectorAll('[data-efficiency]').forEach(el=>{if(el.dataset.source!==value){el.dataset.source=value;el.textContent=value;}});}
-function mountStationInfo(id){
+function mountStationInfo(id,{showTimer=true}={}){
  activeTask.station=id;document.querySelectorAll('.task-header .task-efficiency').forEach(el=>el.remove());
- const timer=document.createElement('div');timer.className='efficiency-indicator task-efficiency';timer.dataset.efficiency='';document.querySelector('.task-header').append(timer);
+ if(showTimer){const timer=document.createElement('div');timer.className='efficiency-indicator task-efficiency';timer.dataset.efficiency='';document.querySelector('.task-header').append(timer);}
  const button=document.createElement('button');button.type='button';button.className='secondary-button station-upgrade-entry';button.textContent=`${WORKBENCHES[id].name} · Lv.${state.stationLevel(id)} · 查看升级预览`;button.onclick=()=>openUpgrades(id);($('task-body').querySelector('.editor-more')||$('task-body')).append(button);updateEfficiency();
 }
 // 兑换码（v1.2.4 第 7 项）：码表是 public/redeem-codes.json，开发直接改文件即可，界面只是入口。
@@ -191,14 +192,19 @@ function openUpgrades(initial){
 }
 $('upgrades-button').onclick=openUpgrades;
 $('redeem-button').onclick=openRedeem;
+function currentOrderLabel(){
+ if(state.repaint)return '重做本站订单';
+ if(state.experience||state.phase==='practice'||PRESETS.some(p=>p.id===state.choice))return '非遗体验课';
+ return `第 ${state.orderLevel} 关 / ${ORDERS_PER_SCENE}`;
+}
 function updateUI(){
  const p=state.preset,theme=state.sceneInfo;
  document.documentElement.style.setProperty('--scene-accent',theme.accent);document.documentElement.style.setProperty('--scene-light',theme.light);document.documentElement.style.setProperty('--xz-station',(PLACES[state.scene]||{}).color||theme.accent);world.setScene(state.scene);
  $('money').textContent=String(state.money);
  document.querySelector('.day-pill b').textContent=PLACES[state.scene].shortName;
- document.querySelector('.day-pill small').textContent=state.canWork?`第 ${state.orderLevel} 关 / ${ORDERS_PER_SCENE}`:'本场景三单已完成 ✓';
- document.querySelector('.commissions').innerHTML=`<div class="scene-heading"><span>瓷器之旅 · ${state.scene+1} / 4</span><h2 title="${theme.name}">${PLACES[state.scene].shortName}</h2></div><div class="scene-path">${SCENES.map((s,i)=>`<span class="${i===state.scene?'current':''} ${state.isCollected(i)?'done':''}" title="${s.name}">${state.isCollected(i)?'✓':String(i+1).padStart(2,'0')}</span>`).join('')}</div><button class="reference-card" id="view-brief"><div class="reference-heading"><span>${state.phase==='practice'?(state.repaint?'重做本站订单':'非遗体验课'):`第 ${state.orderLevel} 关 / ${ORDERS_PER_SCENE}`}</span><span>80% 通关</span></div><img src="${presetImages[p.id]}" alt="${L(p.name)}参考图"/><h3>${L(p.name)}</h3><p>60% 起奖励 · 首次通关 +60 币</p><div class="efficiency-indicator" data-efficiency></div><span class="reference-link">${state.canWork?'查看订单 ↗':'三关已完成 ✓'}</span></button><div class="preset-path">${patternsOfScene(state.scene).map(d=>`<div class="preset-step ${d.level===state.level+1?'current':''} ${state.sceneResults.some(r=>r.level===d.level)?'passed':''}" title="第 ${d.level} 关：${L(d.name)}"><img src="${presetImages[d.id]}" alt="${L(d.name)}"/><span>${state.sceneResults.some(r=>r.level===d.level)?'✓':d.level}</span></div>`).join('')}</div><button class="decal-goal" id="open-journey"><img src="${decalImages[state.scene]}" alt="${theme.decal}纹样"/><div><small>本场景题签 · ${V12.signTiers[0].price} 币起</small><b>${theme.decal}</b><span>${state.phase==='decal'?'已购题签 · 前往落签':state.isCollected()?'已落签':state.signTier()?'已购题签':`${state.scenePassed}/${ORDERS_PER_SCENE} 关 · ${state.money}/${V12.signTiers[0].price} 币`}</span></div><span>↗</span></button><button class="collection-link" id="view-cabinet">本站展示柜 <b>${state.cabinetOf(state.scene).slots.filter(Boolean).length} / ${state.cabinetOpenSlots(state.scene)} 格</b></button><button class="collection-link" id="view-atlas">瓷器图鉴 <b>${unlockedCount(state.pieces)} / ${ATLAS_PAGES.length}</b></button>`;
- $('view-brief').onclick=routeTask;$('open-journey').onclick=openJourney;$('view-cabinet').onclick=openCabinet;$('view-atlas').onclick=openAtlas;
+ document.querySelector('.day-pill small').textContent=state.canWork?currentOrderLabel():'本场景三单已完成 ✓';
+ document.querySelector('.commissions').innerHTML=`<div class="scene-heading"><span>瓷器之旅 · ${state.scene+1} / 4</span><h2 title="${theme.name}">${PLACES[state.scene].shortName}</h2></div><div class="scene-path">${SCENES.map((s,i)=>`<span class="${i===state.scene?'current':''} ${state.isCollected(i)?'done':''}" title="${s.name}">${state.isCollected(i)?'✓':String(i+1).padStart(2,'0')}</span>`).join('')}</div><button class="reference-card" id="view-brief"><div class="reference-heading"><span>${currentOrderLabel()}</span><span>80% 通关</span></div><img src="${presetImages[p.id]}" alt="${L(p.name)}参考图"/><h3>${L(p.name)}</h3><p>60% 起奖励 · 首次通关 +60 币</p><div class="efficiency-indicator" data-efficiency></div><span class="reference-link">${state.canWork?'查看订单 ↗':'三关已完成 ✓'}</span></button><div class="preset-path">${patternsOfScene(state.scene).map(d=>`<div class="preset-step ${d.level===state.level+1?'current':''} ${state.sceneResults.some(r=>r.level===d.level)?'passed':''}" title="第 ${d.level} 关：${L(d.name)}"><img src="${presetImages[d.id]}" alt="${L(d.name)}"/><span>${state.sceneResults.some(r=>r.level===d.level)?'✓':d.level}</span></div>`).join('')}</div><button class="decal-goal" id="open-journey"><img src="${decalImages[state.scene]}" alt="${theme.decal}纹样"/><div><small>本场景题签 · ${V12.signTiers[0].price} 币起</small><b>${theme.decal}</b><span>${state.phase==='decal'?'已购题签 · 前往落签':state.isCollected()?'已落签':state.signTier()?'已购题签':`${state.scenePassed}/${ORDERS_PER_SCENE} 关 · ${state.money}/${V12.signTiers[0].price} 币`}</span></div><span>↗</span></button><button class="collection-link" id="view-cabinet">本站展示柜 <b>${state.cabinetOf(state.scene).slots.filter(Boolean).length} / ${state.cabinetOpenSlots(state.scene)} 格</b></button><button class="collection-link" id="view-atlas">瓷器图鉴 <b>${unlockedCount(state.pieces)} / ${ATLAS_PAGES.length}</b></button><button class="collection-link" id="view-album">作品相册 <b>${state.albumEntries().length} 件</b></button>`;
+ $('view-brief').onclick=routeTask;$('open-journey').onclick=openJourney;$('view-cabinet').onclick=openCabinet;$('view-atlas').onclick=openAtlas;$('view-album').onclick=()=>{albumReturn=null;freeReturn=null;openAlbum({open:null});};
  for(const station of STATIONS){const el=labels[station.id];el.querySelector('.station-level')?.remove();const badge=document.createElement('span');badge.className='station-level';badge.textContent=`Lv.${station.id==='cabinet'?state.cabinetOf(state.scene).level:state.stationLevel(station.id)}`;el.append(badge);}
  tutorialKey='';updateTutorial();updateEfficiency();$('app').dataset.scene=String(state.scene+1);$('app').dataset.phase=state.phase;updateQuestRail(state,{openStation,routeTask,closeTask,toast});save();
 }
@@ -247,7 +253,7 @@ function openRefLightbox(){
 }
 function openBrief(){
  if(!state.canWork){openJourney();return;}
- const p=state.preset;taskShell('brief',`${state.sceneInfo.name} · ${state.phase==='practice'?(state.repaint?'重做本站订单':'非遗体验课'):`第 ${state.orderLevel} 关 / ${ORDERS_PER_SCENE}`} · 尝试 ${state.attempt}`,L(p.name),L(p.task),`<div class="brief-pair"><figure><span class="board-label">${state.hasClay?'你正在制作的瓷泥':'初始瓷泥'}</span><img src="${thumbnail(state.piece.pixels,448,{background:false})}" alt="当前瓷泥"/><figcaption>${state.hasClay?'保留当前作品，继续完善。':'到取泥台领取一整块瓷泥。'}</figcaption></figure><div class="brief-arrow">→</div><figure><span class="board-label">订单参考图</span><img src="${presetImages[p.id]}" alt="${L(p.name)}"/><figcaption>对照形状与釉色装饰，自由制作。</figcaption></figure></div><div class="brief-rules"><span><b>达到 80% 通关</b>未通过则重试本关，已获得硬币保留。</span><span><b>200 币起购买题签</b>解锁本站半数图鉴后即可落签。档位决定本站展示柜能升到几层、离线收益拿几倍。</span></div><div class="task-action-row"><button class="primary-button" id="brief-done">${state.hasClay?'继续制作':'去领取瓷泥'} <span>→</span></button></div>`);
+ const p=state.preset;taskShell('brief',`${state.sceneInfo.name} · ${currentOrderLabel()} · 尝试 ${state.attempt}`,L(p.name),L(p.task),`<div class="brief-pair"><figure><span class="board-label">${state.hasClay?'你正在制作的瓷泥':'初始瓷泥'}</span><img src="${thumbnail(state.piece.pixels,448,{background:false})}" alt="当前瓷泥"/><figcaption>${state.hasClay?'保留当前作品，继续完善。':'到取泥台领取一整块瓷泥。'}</figcaption></figure><div class="brief-arrow">→</div><figure><span class="board-label">订单参考图</span><img src="${presetImages[p.id]}" alt="${L(p.name)}"/><figcaption>对照形状与釉色装饰，自由制作。</figcaption></figure></div><div class="brief-rules"><span><b>达到 80% 通关</b>未通过则重试本关，已获得硬币保留。</span><span><b>200 币起购买题签</b>解锁本站半数图鉴后即可落签。档位决定本站展示柜能升到几层、离线收益拿几倍。</span></div><div class="task-action-row"><button class="primary-button" id="brief-done">${state.hasClay?'继续制作':'去领取瓷泥'} <span>→</span></button></div>`);
  $('brief-done').onclick=closeTask;
 }
 async function prepareScene(index){
@@ -354,7 +360,7 @@ function openEditor(station){
  const paintDefaultName=palette.find(m=>m.index===paintDefault)?.name.zh??'';
   // 透明釉只换一个名字，不换数据：写进釉层的仍是本站釉色那一号（不给一处显示加第二种釉层状态）。
  const paintMarkup=station==='paint'?`<div class="palette-label">选择颜色</div><output id="paint-coverage" role="status"></output><div class="paint-colors" role="group" aria-label="彩料与瓷白">${palette.map(m=>`<button type="button" class="paint-color ${m.index===paintDefault?'selected':''}" data-color="${m.index}" style="--paint:${m.hex}" title="${m.name.zh}" aria-label="${m.name.zh}" aria-pressed="${m.index===paintDefault}"><span></span></button>`).join('')}</div><span class="color-name" id="color-name">${paintDefaultName}</span><div class="palette-label">绘画工具</div><div class="paint-tools" role="group" aria-label="绘画工具">${PAINT_TOOLS.map(t=>`<button type="button" class="paint-tool ${t.id==='brush'?'selected':''}" data-paint-tool="${t.id}" data-kind="${t.kind}" aria-pressed="${t.id==='brush'}">${t.zh}${t.tier>state.stationLevel('paint')?`<span class="paint-tool-tier">Lv${t.tier}</span>`:''}</button>`).join('')}</div>`:'';
- taskShell('editor',`第 ${state.level+1} 关 · ${setup.name} · 尝试 ${state.attempt}`,setup.title,setup.description,`<div class="editor-layout"><section class="work-area"><div class="board-top"><span class="board-label">你的瓷泥 · 正面</span><span id="work-status">已保存</span></div><div class="sculpt-canvas-wrap"><canvas id="sculpt-canvas" width="560" height="560" tabindex="0" aria-label="${setup.name}. Drag to ${setup.mode==='push'?'push clay':setup.mode==='cut'?'cut clay':'paint clay'}. Compare with the separate reference picture."></canvas><span class="canvas-corner">亲手制作</span><button type="button" class="canvas-zoom" id="canvas-zoom" aria-label="复位画布缩放">1.0× · 滚轮放大</button></div></section><aside class="editor-reference"><div class="editor-views"><figure class="ref-zoom" role="button" tabindex="0" aria-label="放大查看订单参考图：${L(p.name)}"><figcaption>订单参考图</figcaption><canvas id="editor-target" class="target-preview" width="224" height="224" aria-hidden="true"></canvas><span class="ref-zoom-hint">点击放大</span></figure>${touchUI()?'<figure class="loupe-preview" data-tool="' + setup.mode + '"><figcaption>放大镜</figcaption><canvas class="tool-loupe" id="tool-loupe" width="192" height="192" aria-hidden="true"></canvas></figure>':''}</div><details class="editor-more"><summary>工具说明</summary><h3>${L(p.name)}</h3><p>${L(p.task)}</p><div class="maker-tip station-note"><b>${setup.name}</b><p>${setup.note}</p></div><p class="guide-note" id="tool-hint">对照参考图，观察形状与花纹。</p></details><div class="editor-tools"><div class="tool-row"><span class="station-tool" data-station-tool="${setup.mode}">${setup.tool}</span><button class="small-tool" id="undo-stroke" title="撤销" aria-label="Undo stroke">↶</button><button class="small-tool" id="redo-stroke" title="Redo stroke" aria-label="Redo stroke">↷</button></div><div class="brush-row"><label for="brush-size">${setup.mode==='push'?'手掌宽度':'工具大小'}</label><input type="range" id="brush-size" min="${setup.min}" max="${setup.max}" value="${setup.size}"/><output id="brush-size-value">${setup.size}</output><span class="station-only">${setup.mode==='push'?'仅用于粗塑':'本站专用工具'}</span></div>${paintMarkup}</div></aside></div><div class="editor-bottom"><button class="primary-button" id="save-editor">保存并离开 <span>→</span></button><span>完成制作后先到窑炉烧制，再到交付台评分。</span></div>`, editorHints());
+ taskShell('editor',`${currentOrderLabel()} · ${setup.name} · 尝试 ${state.attempt}`,setup.title,setup.description,`<div class="editor-layout"><section class="work-area"><div class="board-top"><span class="board-label">你的瓷泥 · 正面</span><span id="work-status">已保存</span></div><div class="sculpt-canvas-wrap"><canvas id="sculpt-canvas" width="560" height="560" tabindex="0" aria-label="${setup.name}. Drag to ${setup.mode==='push'?'push clay':setup.mode==='cut'?'cut clay':'paint clay'}. Compare with the separate reference picture."></canvas><span class="canvas-corner">亲手制作</span><button type="button" class="canvas-zoom" id="canvas-zoom" aria-label="复位画布缩放">1.0× · 滚轮放大</button></div></section><aside class="editor-reference"><div class="editor-views"><figure class="ref-zoom" role="button" tabindex="0" aria-label="放大查看订单参考图：${L(p.name)}"><figcaption>订单参考图</figcaption><canvas id="editor-target" class="target-preview" width="224" height="224" aria-hidden="true"></canvas><span class="ref-zoom-hint">点击放大</span></figure>${touchUI()?'<figure class="loupe-preview" data-tool="' + setup.mode + '"><figcaption>放大镜</figcaption><canvas class="tool-loupe" id="tool-loupe" width="192" height="192" aria-hidden="true"></canvas></figure>':''}</div><details class="editor-more"><summary>工具说明</summary><h3>${L(p.name)}</h3><p>${L(p.task)}</p><div class="maker-tip station-note"><b>${setup.name}</b><p>${setup.note}</p></div><p class="guide-note" id="tool-hint">对照参考图，观察形状与花纹。</p></details><div class="editor-tools"><div class="tool-row"><span class="station-tool" data-station-tool="${setup.mode}">${setup.tool}</span><button class="small-tool" id="undo-stroke" title="撤销" aria-label="Undo stroke">↶</button><button class="small-tool" id="redo-stroke" title="Redo stroke" aria-label="Redo stroke">↷</button></div><div class="brush-row"><label for="brush-size">${setup.mode==='push'?'手掌宽度':'工具大小'}</label><input type="range" id="brush-size" min="${setup.min}" max="${setup.max}" value="${setup.size}"/><output id="brush-size-value">${setup.size}</output><span class="station-only">${setup.mode==='push'?'仅用于粗塑':'本站专用工具'}</span></div>${paintMarkup}</div></aside></div><div class="editor-bottom"><button class="primary-button" id="save-editor">保存并离开 <span>→</span></button><span>完成制作后先到窑炉烧制，再到交付台评分。</span></div>`, editorHints());
  // F″：说明收进右栏折叠区，画布优先。
  const more=$('task-body').querySelector('.editor-more');
  if(more){
@@ -481,7 +487,7 @@ function updateKiln(){
 }
 function openReview(){if(!tutorialGate('serve'))return;
  if(nearest?.id!=='serve')return;if(state.kiln){toast('作品正在烧制，请返回窑炉。','deny');return;}if(!state.canWork){openJourney();return;}if(!state.hasClay){toast('先带上你制作的瓷器，再到这里评分。','deny');return;}if(!state.hasShape||!state.preFireReady){toast(state.pendingPreFire==='underglaze'?'请先到上色台完成上色，再烧制提交。':'请先到塑形台完成制胚，再烧制提交。');return;}
- taskShell('review',`${state.sceneInfo.name} · 第 ${state.level+1} 关`,'看看这件作品吧',(state.craft==='monochrome'?'这一单是单色釉：只用一种颜色，把纹样画一遍；釉由窑炉自动施。评分由形状 65% 和上色 35% 组成。':'评分由形状 65% 和上色 35% 组成。')+'达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。',`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false,variant:state.kilnResult?.variant})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${state.legacyPaintTarget?thumbnail(state.target,336,{background:false}):presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
+ taskShell('review',`${state.sceneInfo.name} · ${currentOrderLabel()}`,'看看这件作品吧',(state.craft==='monochrome'?'这一单是单色釉：只用一种颜色，把纹样画一遍；釉由窑炉自动施。评分由形状 65% 和上色 35% 组成。':'评分由形状 65% 和上色 35% 组成。')+'达到 80% 通过本关；低于 80% 重试，60% 起仍可获得硬币。',`<div class="review-pair"><figure><img src="${thumbnail(state.piece.pixels,336,{background:false,variant:state.kilnResult?.variant})}" alt="你的作品"/><figcaption>你的作品</figcaption></figure><figure><img src="${state.legacyPaintTarget?thumbnail(state.target,336,{background:false}):presetImages[state.preset.id]}" alt="参考作品"/><figcaption>参考作品</figcaption></figure></div><div class="task-action-row"><button class="secondary-button" id="keep-working">继续完善</button><button class="primary-button" id="confirm-review">提交评分 <span>→</span></button></div>`);
  $('keep-working').onclick=closeTask;$('confirm-review').onclick=submit;
  if(state.canRefire()){const note=document.createElement('p');note.className='kiln-note';note.textContent='还想试窑变：回窑炉再烧一次即可，只改釉色、不动分数。';document.querySelector('.review-pair')?.after(note);}
  if(!state.canSubmit){$('confirm-review').disabled=true;$('confirm-review').textContent=state.kiln?'请先完成烧制':'请先到窑炉烧制';}
@@ -526,32 +532,47 @@ function submit(){
 }
 function openSupply(){if(!tutorialGate('clay'))return;
  if(!state.canWork){openJourney();return;}
- const order=state.preset,choosable=state.sceneComplete,options=choosable?state.orderOptions():null;
- const choices=choosable?`<div class="supply-choices">${options.map(o=>`<button class="supply-choice${o.passed?' passed':''}${o.design===order.id?' current':''}" type="button" data-supply-choice="${o.lesson?'lesson':o.level}"><img src="${presetImages[o.design]}" alt=""/><span class="sc-name">${L(o.name)}</span><span class="sc-meta">${o.lesson?'非遗体验课':`第 ${o.level} 单`} · 限时 ${o.minutes} 分${o.passed?' · 已通过':''}</span></button>`).join('')}</div>`:null;
- const body=choosable?`<div class="supply-layout"><section class="supply-preview"><span class="board-label">订单参考图</span><img src="${presetImages[order.id]}" alt="${L(order.name)}"/><h3>${L(order.name)}</h3><p><span>工坊进度</span> · ${state.scenePassed} / ${ORDERS_PER_SCENE} · 本站已通关</p></section><section class="supply-details"><h3>挑一块泥</h3><p>本站三单都交付完了。接下来做体验课还是重做某一单，由你挑；重做不占进度，也不覆盖柜里的原作。</p>${choices}</section></div>`:`<div class="supply-layout"><section class="supply-preview"><span class="board-label">订单参考图</span><img src="${presetImages[order.id]}" alt="${L(order.name)}"/><h3>${L(order.name)}</h3><p><span>工坊进度</span> · ${state.scenePassed} / ${ORDERS_PER_SCENE}</p></section><section class="supply-details"><h3>领取完整瓷泥</h3><p>领取瓷泥后，依次塑形、雕刻、上色，再烧制交付。</p></section></div>`;
- taskShell('supply',choosable?`${state.sceneInfo.name} · 已通关`:` ${state.sceneInfo.name} · 第 ${state.orderLevel} 关`,'从一块瓷泥开始','',body);
+ const options=state.orderOptions();
+ const choosable=options.length>0;
+ const order=state.preset;
+ let selected=options.find(option=>option.design===(state.hasClay?order.id:state.choice))||options[0];
+ const body=choosable?supplyPickerMarkup(options,selected,presetImages,L):`<div class="supply-layout"><section class="supply-preview"><span class="board-label">订单参考图</span><img src="${presetImages[order.id]}" alt="${L(order.name)}"/><h3>${L(order.name)}</h3><p><span>工坊进度</span> · ${state.scenePassed} / ${ORDERS_PER_SCENE}</p></section><section class="supply-details"><h3>领取完整瓷泥</h3><p>领取瓷泥后，依次塑形、雕刻、上色，再烧制交付。</p></section></div>`;
+ taskShell('supply',choosable?`${state.sceneInfo.name} · 已通关`:` ${state.sceneInfo.name} · 第 ${state.orderLevel} 关`,choosable?'选课或订单':'从一块瓷泥开始','',body);
  const actions=Object.assign(document.createElement('div'),{className:'task-action-row supply-actions'});
- actions.innerHTML=choosable?'<button class="secondary-button" id="supply-brief">查看订单</button>':'<button class="secondary-button" id="supply-brief">查看订单</button><button class="primary-button" id="fresh-clay">领取完整瓷泥 <span>→</span></button>';
+ const brief=choosable?(state.hasClay?'<button class="secondary-button" id="supply-brief">继续当前作品</button>':''):'<button class="secondary-button" id="supply-brief">查看订单</button>';
+ actions.innerHTML=`${brief}<button class="primary-button" id="fresh-clay">${state.hasClay?'重新领取瓷泥':'领取完整瓷泥'} <span aria-hidden="true">→</span></button>${state.freeUnlocked?'<button class="secondary-button free-entry" id="supply-free">自由创作 · 空白坯</button>':''}`;
  $('task-footer').prepend(actions);
- $('supply-brief').onclick=openBrief;
+ if($('supply-free'))$('supply-free').onclick=()=>{freeReturn='supply';closeTask();openFree();};
+ if($('supply-brief'))$('supply-brief').onclick=openBrief;
+ mountStationInfo('clay',{showTimer:!choosable});
  if(choosable){
-  document.querySelectorAll('[data-supply-choice]').forEach(btn=>{btn.onclick=()=>{
-   syncClocks();
-   if(state.hasClay){toast('手上这件还没做完。要换单，先在这儿点「重新制作」。','deny');openRestart();return;}
-   const raw=btn.dataset.supplyChoice,picked=raw==='lesson'?{lesson:true}:{level:Number(raw)};
-   if(!state.collectClay(picked)){toast('这一单现在还不能领。','deny');return;}
-   sound('clay');closeTask();toast('瓷泥已领取，去工作台开始制作吧。');
+  const cards=[...$('task-body').querySelectorAll('[data-supply-choice]')];
+  cards.forEach(button=>{button.onclick=()=>{
+   selected=options.find(option=>option.design===button.dataset.supplyChoice);
+   $('supply-choice-image').src=presetImages[selected.design];
+   $('supply-choice-name').textContent=L(selected.name);
+   $('supply-choice-limit').textContent=`效率时限 ${selected.minutes} 分`;
+   for(const card of cards){
+    const active=card===button;
+    card.classList.toggle('current',active);
+    card.setAttribute('aria-pressed',String(active));
+   }
   };});
- }else{
-  $('fresh-clay').onclick=()=>{syncClocks();if(state.hasClay)openRestart();else if(state.collectClay()){sound('clay');closeTask();toast('瓷泥已领取，去工作台开始制作吧。');}};
  }
- mountStationInfo('clay');
+ $('fresh-clay').onclick=()=>{
+  syncClocks();
+  const choice=selected?(selected.lesson?{lesson:selected.design}:{level:selected.level}):null;
+  if(state.hasClay){openRestart(choice);return;}
+  if(!state.collectClay(choice)){toast('这一单现在还不能领。','deny');return;}
+  sound('clay');closeTask();toast('瓷泥已领取，去工作台开始制作吧。');
+ };
 }
-function openRestart(){
+function openRestart(choice=null){
  if(nearest?.id!=='clay'){toast('请到取泥台领取新瓷泥。','deny');return;}
  if(!state.canWork){openJourney();return;}
  taskShell('restart','重新制作','换一块新瓷泥？','当前作品会重置，已通过的关卡、藏品与硬币会保留。',`<div class="task-action-row"><button class="secondary-button" id="cancel-restart">保留作品</button><button class="primary-button" id="confirm-restart">领取新瓷泥 <span>↺</span></button></div>`);
- $('cancel-restart').onclick=closeTask;$('confirm-restart').onclick=()=>{syncClocks();state.restart();if(state.collectClay())sound('clay');closeTask();};
+ $('cancel-restart').onclick=openSupply;
+ $('confirm-restart').onclick=()=>{syncClocks();state.restart();if(state.collectClay(choice))sound('clay');closeTask();};
 }
 function openJourney(showShop=false){
  if(showShop!==true&&(state.canApplyDecal||state.isCollected())){openDecal();return;}
@@ -623,9 +644,8 @@ function openDecal(){
 // 这里只管显示与改名，不改动交付、评分、图鉴收录那条主链。
 const ALBUM_SCOPES=[['scene','本站'],['all','全部工坊']];
 const ALBUM_FILTERS=[['all','全部'],['free','自由创作']];
-const FREE_COLORS=[1,6,7,8];
 let albumView={scope:'scene',filter:'all',open:null};
-let albumReturn=null,freeEditor=null,freeApi=null,freePendingForm=null,freeColor=6,freeSize=5;
+let albumReturn=null,freeReturn=null,freeEditor=null,freeApi=null,freePendingForm=null,freeColor=6,freeSize=5;
 function albumDate(at){return at?new Date(at).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}):'未记录';}
 function albumTitle(entry){return entry.name||L(entry.title)||'未命名';}
 function albumStatus(entry){return entry.kind==='free'?'自由创作':entry.sold?'已售出':entry.displayed?'已陈列':'未陈列';}
@@ -666,7 +686,7 @@ function openAlbum(patch={}){
   </div>`,
   '<div class="task-action-row"><button class="secondary-button" id="album-free">自由创作</button><button class="primary-button" id="album-done">回到展示柜</button></div>');
  $('album-done').onclick=()=>{albumReturn=null;openCabinet();};
- $('album-free').onclick=()=>{albumReturn={...albumView};openFree();};
+  $('album-free').onclick=()=>{albumReturn={...albumView};freeReturn='album';openFree();};
  document.querySelectorAll('[data-album-scope]').forEach(b=>b.onclick=()=>openAlbum({scope:b.dataset.albumScope,open:null}));
  document.querySelectorAll('[data-album-filter]').forEach(b=>b.onclick=()=>openAlbum({filter:b.dataset.albumFilter,open:null}));
  document.querySelectorAll('[data-album-open]').forEach(b=>b.onclick=()=>openAlbum({open:albumView.open===b.dataset.albumOpen?null:b.dataset.albumOpen}));
@@ -695,14 +715,14 @@ function openFree(){
    <div class="free-forms">${forms.map(f=>`<button type="button" class="free-form${active&&active.form===f.id?' on':''}" data-free-form="${f.id}" aria-pressed="${!!active&&active.form===f.id}">${L(f.name)}</button>`).join('')}</div>
    <div class="free-stage"><canvas id="free-canvas" width="336" height="336" aria-label="自由创作画板"></canvas></div>
    <div class="free-tools">
-    <div class="free-colors">${FREE_COLORS.map(v=>`<button type="button" class="free-color${v===freeColor?' on':''}" data-free-color="${v}" style="--swatch:${PALETTE[v]}" aria-label="${COLOR_NAMES[v]||'颜色'}"></button>`).join('')}</div>
+    <div class="free-colors">${FREE_COLORS.map(v=>`<button type="button" class="free-color${v===freeColor?' on':''}" data-free-color="${v}" style="--swatch:${PALETTE[v]}" title="${COLOR_NAMES[v]||'颜色'}" aria-label="${COLOR_NAMES[v]||'颜色'}"></button>`).join('')}</div>
     <label class="free-size"><span>笔刷</span><input type="range" id="free-size" min="1" max="14" value="${freeSize}"/></label>
     <button type="button" class="secondary-button" id="free-undo">撤销</button>
     <button type="button" class="secondary-button" id="free-redo">重做</button>
    </div>
    ${freePendingForm&&(!active||active.form!==freePendingForm)?`<p class="purchase-note">换器型要先放弃手上这张草稿：再点一次「${L((forms.find(f=>f.id===freePendingForm)||{}).name||'')}」就会换成新的一张。</p>`:''}
   </div>`,
-  '<div class="task-action-row"><button class="secondary-button" id="free-back">回到相册</button><button class="secondary-button" id="free-discard">放弃草稿</button><button class="primary-button" id="free-finish">完成并入册</button></div>');
+  `<div class="task-action-row"><button class="secondary-button" id="free-back">${freeReturn==='supply'?'回到取泥台':'回到相册'}</button><button class="secondary-button" id="free-discard">放弃草稿</button><button class="primary-button" id="free-finish">完成并入册</button></div>`);
  const paint=()=>{if(!state.freeDraft)return;freeEditor=createFreeEditor(state.freeDraft);
   freeApi=attachEditor($('free-canvas'),freeEditor,{mode:'paint',defaultColor:freeColor,onChange:()=>{},onFinish:()=>{state.saveFreeDraft(freeEditor.piece.pixels);save();},onHint:()=>{},defaults:{guides:false,line:false,bar:true}});
   freeApi.setRadius(freeSize);freeApi.setColor(freeColor);
@@ -718,7 +738,7 @@ function openFree(){
  $('free-size').oninput=e=>{freeSize=Number(e.target.value);freeApi?.setRadius(freeSize);};
  $('free-undo').onclick=()=>{freeApi?.undo();};
  $('free-redo').onclick=()=>{freeApi?.redo();};
- $('free-back').onclick=()=>{openAlbum(albumReturn||{});};
+ $('free-back').onclick=()=>{const back=freeReturn;freeReturn=null;if(back==='supply')openSupply();else openAlbum(albumReturn||{});};
  $('free-discard').onclick=()=>{if($('free-discard').dataset.confirm!=='1'){$('free-discard').dataset.confirm='1';$('free-discard').textContent='确定放弃？';return;}state.discardFree();save();toast('草稿已放弃。','ok');openAlbum(albumReturn||{});};
  $('free-finish').onclick=()=>{
   if(!state.freeDraft||!freeEditor)return;
