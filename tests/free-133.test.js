@@ -191,3 +191,36 @@ test('坏的存读：坏作品逐条丢、坏器型不许领',()=>{
  assert.equal(c.collectFree(c.freeForms()[1].id),false,'手上有活时不能换');
  assert.equal(Array.from(c.target).length,SIZE*SIZE);
 });
+
+test('空白泥胚：取泥台只发一团泥，器型参考在塑形台挑（也可以一直空白）',()=>{
+ const c=cleared();
+ assert.equal(c.collectFree(),true,'不选器型也能领');
+ assert.equal(c.freeForm,null,'默认是空白器');
+ assert.ok(c.piece.pixels.filter(v=>v>0).length>0,'空白泥胚是一团能推的泥，不是空画布');
+ assert.equal(c.target.filter(v=>v>0).length,0,'空白器没有参考纹样');
+ const before=c.piece.pixels.slice();
+ assert.equal(c.setFreeForm('moon-jar'),true,'还没塑形就能换器型参考');
+ assert.equal(c.freeForm,'moon-jar');
+ assert.ok(c.target.filter(v=>v>0).length>0,'挑器型后有了参考轮廓');
+ assert.notDeepEqual(c.piece.pixels,before,'换器型会换一块新泥');
+ assert.equal(c.startStation('wheel'),true);
+ c.shapeEdits=1;
+ assert.equal(c.setFreeForm('band-pot'),false,'已经塑过形就不许再换器型');
+});
+
+test('存读之后窑变，同一件只更新釉面，不会多记一件',()=>{
+ const c=cleared();
+ c.collectFree();
+ c.startStation('wheel');c.stroke(56,30,56,44,8,'push');c.endStation();
+ c.startStation('paint');c.stroke(56,56,56,56,8,'paint',FREE_COLORS[1]);c.endStation();
+ assert.equal(c.fire(),true);c.tick(12);
+ assert.equal(c.freeWorks.length,1);
+ const reopened=SculptureChallenge.restore(JSON.parse(JSON.stringify(c.serialize())));
+ assert.equal(reopened.freeWorks.length,1,'刷新后作品还在（workId 也要存回来）');
+ assert.equal(reopened.freeRun.workId,c.freeWorks[0].id,'手上的活记着刚才那件');
+ assert.equal(reopened.fire('normal',{second:true,zone:V12.kiln.zones[1].id,glaze:V12.kiln.glazes[0].id}),true);
+ reopened.tick(12);
+ assert.equal(reopened.kilnResult.refired,true);
+ assert.equal(reopened.freeWorks.length,1,'窑变只更新这一件的釉面');
+ assert.equal(reopened.freeShelf(0).length,1);
+});

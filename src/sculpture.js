@@ -144,6 +144,15 @@ function rowBounds(pixels,row,horizontal=true){
  let left=0,right=SIZE-1;while(left<SIZE&&!at(left))left++;while(right>=left&&!at(right))right--;
  return {left,right};
 }
+// 自由创作不选器型时给的起始泥团：一团圆泥，没有参考轮廓，全靠自己推。
+export function blankClay(){
+ const out=new Uint8Array(SIZE*SIZE),cx=(SIZE-1)/2,cy=(SIZE-1)/2,r=SIZE*.31;
+ for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+  const nx=(x-cx)/r,ny=(y-cy)/r;
+  if(nx*nx+ny*ny<=1)out[y*SIZE+x]=1;
+ }
+ return out;
+}
 export function suppliedClay(target,level=1){
  if(!target)return makeBlank();
  const index=Math.max(1,Math.min(V12.clayRatios.length,level|0))-1;
@@ -387,7 +396,7 @@ function restoreFree(value){
  if(!value||typeof value!=='object')return out;
  const validScene=v=>Number.isSafeInteger(v)&&v>=0&&v<SCENES.length;
  const run=value.run;
- if(run&&validScene(run.scene)&&typeof run.form==='string'&&designById(run.form))out.run={scene:run.scene,form:run.form};
+ if(run&&validScene(run.scene)&&(run.form===null||run.form===undefined||(typeof run.form==='string'&&designById(run.form))))out.run={scene:run.scene,form:typeof run.form==='string'?run.form:null,workId:typeof run.workId==='string'?run.workId:null};
  const shelf=value.shelf;
  if(shelf&&typeof shelf==='object')for(let scene=0;scene<SCENES.length;scene++){
   const list=shelf[scene];
@@ -395,10 +404,12 @@ function restoreFree(value){
   out.shelf[scene]=list.filter(id=>typeof id==='string').slice(0,FREE_SHELF_SLOTS);
  }
  for(const work of Array.isArray(value.works)?value.works:[]){
-  if(!work||!validScene(work.scene)||typeof work.form!=='string'||!designById(work.form))continue;
+  if(!work||!validScene(work.scene))continue;
+  const form=typeof work.form==='string'&&designById(work.form)?work.form:null;
+  if(work.form&&!form)continue;
   const thumb=typeof work.thumb==='string'?unpackArt(work.thumb,THUMB_LEN):null;
   if(!thumb)continue;
-  out.works.push({id:typeof work.id==='string'&&work.id?work.id:'f'+out.works.length,scene:work.scene,form:work.form,at:Number.isFinite(work.at)?work.at:0,thumb,variant:restoredVariant(work.variant),name:typeof work.name==='string'?work.name.slice(0,20):'',note:typeof work.note==='string'?work.note.slice(0,120):''});
+  out.works.push({id:typeof work.id==='string'&&work.id?work.id:'f'+out.works.length,scene:work.scene,form,at:Number.isFinite(work.at)?work.at:0,thumb,variant:restoredVariant(work.variant),name:typeof work.name==='string'?work.name.slice(0,20):'',note:typeof work.note==='string'?work.note.slice(0,120):''});
  }
  return out;
 }
@@ -736,10 +747,11 @@ export class SculptureChallenge {
  get hasPaint(){return this.preFireSteps.filter(step=>step==='underglaze'||step==='onglaze').every(step=>this.stepDone(step));}
  get stageIndex(){return this.kilnResult?3:this.hasPaint?2:this.hasShape?1:0;}
  get orders(){return this.phase==='levels'?patternsOfScene(this.scene).filter(p=>p.level>this.level).map((p,i)=>({id:this.scene*ORDERS_PER_SCENE+this.level+i+1,design:p.id})):this.phase==='practice'?[{id:SCENES.length*ORDERS_PER_SCENE+this.submissions+1,design:this.preset.id}]:[];}
- newPiece(){const design=this.preset;
-  // 自由创作：参考层只留轮廓（塑形参考线），彩绘参考色全清——画什么由玩家决定，也不评形状。
-  this.target=this.free.run?freeBlank(design.id):createTarget(design.id,this.scene);
-  this.legacyPaintTarget=false;this.piece={design:design.id,stage:'sculpting',pixels:suppliedClay(this.target,this.stationLevel('clay')),glaze:new Uint8Array(SIZE*SIZE),revision:++this.revision};this.undoStack=[];this.redoStack=[];this.pendingStroke=null;this.edits=0;this.shapeEdits=0;this.hasClay=false;this.activeStation=null;this.fired=false;this.kiln=null;this.kilnResult=null;this._fireDrift=null;this.efficiency={elapsedMs:0,limitMs:efficiencyLimitMs(this.preset.id),eligible:false};}
+ newPiece(){
+  const freeRun=this.free.run,freeForm=freeRun&&freeRun.form?designById(freeRun.form):null;const design=freeForm||this.preset;
+  // 自由创作：参考层只留轮廓（塑形参考线），没选器型就是一块空白泥——做成什么由玩家决定，也不评形状。
+  this.target=freeRun?(freeForm?freeBlank(freeForm.id):new Uint8Array(SIZE*SIZE)):createTarget(design.id,this.scene);
+  this.legacyPaintTarget=false;this.piece={design:freeRun?(freeForm?freeForm.id:'free-blank'):design.id,stage:'sculpting',pixels:freeRun&&!freeForm?blankClay():suppliedClay(this.target,this.stationLevel('clay')),glaze:new Uint8Array(SIZE*SIZE),revision:++this.revision};this.undoStack=[];this.redoStack=[];this.pendingStroke=null;this.edits=0;this.shapeEdits=0;this.hasClay=false;this.activeStation=null;this.fired=false;this.kiln=null;this.kilnResult=null;this._fireDrift=null;this.efficiency={elapsedMs:0,limitMs:design?efficiencyLimitMs(design.id):efficiencyLimitMs(''),eligible:false};}
  // 通关后的取泥台：非遗体验课 + 本场景全部订单，任选一张。
  orderOptions(){
   if(!this.sceneComplete)return [];
@@ -1023,41 +1035,54 @@ export class SculptureChallenge {
  // 展示柜第四层：本站在架的三件自由作品（最新的排前面）。
  freeShelf(scene=this.scene){return (this.free.shelf[scene]||[]).map(id=>this.freeWork(id)).filter(Boolean);}
  // 领取空白泥胚：之后就是正常流程（塑形 → 上色 → 烧制），但不排订单、不计进度与效率、不评形状。
- collectFree(form){
+ collectFree(form=null){
   if(!this.freeUnlocked||!this.canWork||!this.allowsStation('clay'))return false;
-  const pattern=this.freeForms().find(p=>p.id===form);
-  if(!pattern)return false;
+  const pattern=form?this.freeForms().find(p=>p.id===form):null;
+  if(form&&!pattern)return false;
   // 手上有活就不换：上一件自由创作已经烧成（已入册上架）的，直接收走换新的。
   if(this.hasClay&&!(this.free.run&&this.kilnResult))return false;
   this.repaint=null;
   if(this.phase==='practice')this.phase=this.finishedOrdersPhase();
-  this.choice=pattern.id;this.experience=false;
-   this.free.run={scene:this.scene,form:pattern.id,workId:null};
-   this.newPiece();this.hasClay=true;
-   // 自由创作不计入效率：计时器不跑，也不进 +20% 判定。
-   this.efficiency.eligible=false;
-   this.revision++;
-   return true;
-  }
-  // 烧成后自动入册 + 自动上架（只留最新三件在架，全部留在相册里）。
-  // 窑变复烧只更新同一件（换釉面观感），不再记第二件。
-  recordFreeWork(){
-   const run=this.free.run;if(!run)return null;
-   const thumb=thumbOf(this.piece.pixels);
-   const variant=this.kilnResult?.variant?restoredVariant(this.kilnResult.variant):null;
-   if(run.workId){
+  this.choice=pattern?pattern.id:null;this.experience=false;
+  // 取泥台只给一块空白泥：器型参考留到塑形台再选（也可以一直空白）。
+  this.free.run={scene:this.scene,form:pattern?pattern.id:null,workId:null};
+  this.newPiece();this.hasClay=true;
+  // 自由创作不计入效率：计时器不跑，也不进 +20% 判定。
+  this.efficiency.eligible=false;
+  this.revision++;
+  return true;
+ }
+ // 塑形阶段挑参考器型（还没动笔才让改），null 表示不选、继续做空白器。
+ setFreeForm(formId){
+  const run=this.free.run;
+  if(!run||this.hasShape)return false;
+  if(formId&&!this.freeForms().some(f=>f.id===formId))return false;
+  run.form=formId||null;this.choice=run.form;
+  this.newPiece();this.hasClay=true;
+  this.efficiency.eligible=false;
+  this.revision++;
+  return true;
+ }
+ get freeForm(){return this.free.run?this.free.run.form||null:null;}
+ // 烧成后自动入册 + 自动上架（只留最新三件在架，全部留在相册里）。
+ // 窑变复烧只更新同一件（换釉面观感），不再记第二件。
+ recordFreeWork(){
+  const run=this.free.run;if(!run)return null;
+  const thumb=thumbOf(this.piece.pixels);
+  const variant=this.kilnResult?.variant?restoredVariant(this.kilnResult.variant):null;
+  if(run.workId){
    const known=this.freeWork(run.workId);
    if(known){known.thumb=thumb;known.variant=variant;known.at=Date.now();this.revision++;return known;}
    run.workId=null;
-   }
-   const work={id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),scene:run.scene,form:run.form,at:Date.now(),thumb,variant,name:'',note:''};
-   this.free.works.push(work);
-   run.workId=work.id;
-   const shelf=this.free.shelf[run.scene]||[];
-   this.free.shelf[run.scene]=[work.id,...shelf.filter(id=>id!==work.id)].slice(0,FREE_SHELF_SLOTS);
-   this.revision++;
-   return work;
   }
+  const work={id:'f'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),scene:run.scene,form:run.form||null,at:Date.now(),thumb,variant,name:'',note:''};
+  this.free.works.push(work);
+  run.workId=work.id;
+  const shelf=this.free.shelf[run.scene]||[];
+  this.free.shelf[run.scene]=[work.id,...shelf.filter(id=>id!==work.id)].slice(0,FREE_SHELF_SLOTS);
+  this.revision++;
+  return work;
+ }
  freeWork(id){return (this.free.works||[]).find(w=>w.id===id)||null;}
  deleteFreeWork(id){
   const before=this.free.works.length;
@@ -1200,7 +1225,7 @@ export class SculptureChallenge {
    }
   }
  }
- serialize(){const snapshot=this.sceneSnapshot(),progress=[...(this.sceneProgress||Array(4).fill(null))];progress[this.scene]=snapshot;return {version:11,...snapshot,journeyStarted:this.startedJourney,firstScene:this.firstScene??(this.startedJourney?this.scene:null),sceneProgress:progress,tutorial:{...this.tutorial},experience:this.experience===true,workshopLevels:this.workshopLevels,scene:this.scene,collection:this.collection,money:this.money,delivered:this.delivered,submissions:this.submissions,results:this.results,shelf:this.shelf,clock:{lastAt:this.clock?.lastAt||0},gallery:this.gallery,pieces:this.pieces.map(p=>({...p,thumb:packArt(p.thumb)})),claimed:this.claimed,cabinet:this.cabinet.map(c=>({level:c.level,slots:[...c.slots]})),cabinetSkins:[...this.cabinetSkins],redeemed:[...this.redeemed],tickets:{...this.tickets},free:{run:this.free.run?{scene:this.free.run.scene,form:this.free.run.form}:null,shelf:{...this.free.shelf},works:this.free.works.map(w=>({...w,thumb:packArt(w.thumb)}))}};}
+ serialize(){const snapshot=this.sceneSnapshot(),progress=[...(this.sceneProgress||Array(4).fill(null))];progress[this.scene]=snapshot;return {version:11,...snapshot,journeyStarted:this.startedJourney,firstScene:this.firstScene??(this.startedJourney?this.scene:null),sceneProgress:progress,tutorial:{...this.tutorial},experience:this.experience===true,workshopLevels:this.workshopLevels,scene:this.scene,collection:this.collection,money:this.money,delivered:this.delivered,submissions:this.submissions,results:this.results,shelf:this.shelf,clock:{lastAt:this.clock?.lastAt||0},gallery:this.gallery,pieces:this.pieces.map(p=>({...p,thumb:packArt(p.thumb)})),claimed:this.claimed,cabinet:this.cabinet.map(c=>({level:c.level,slots:[...c.slots]})),cabinetSkins:[...this.cabinetSkins],redeemed:[...this.redeemed],tickets:{...this.tickets},free:{run:this.free.run?{scene:this.free.run.scene,form:this.free.run.form||null,workId:this.free.run.workId||null}:null,shelf:{...this.free.shelf},works:this.free.works.map(w=>({...w,thumb:packArt(w.thumb)}))}};}
  static restoreV9(data){
   const fresh=()=>new SculptureChallenge(),integer=v=>Number.isSafeInteger(v)&&v>=0;
   const validSnapshot=s=>s&&['levels','ready','practice','decal','crafted','complete'].includes(s.phase)&&integer(s.level)&&s.level<PRESETS.length&&Array.isArray(s.pixels)&&s.pixels.length===SIZE*SIZE&&s.pixels.every(p=>integer(p)&&p<PALETTE.length)&&(!s.kiln||(s.hasClay&&(!s.fired||s.kiln.second===true&&s.kiln.previous&&s.kilnResult)&&s.kiln.duration===FIRE_DURATION&&Number.isFinite(s.kiln.remaining)&&s.kiln.remaining>0&&s.kiln.remaining<=FIRE_DURATION&&Number.isFinite(s.kiln.heat)&&s.kiln.heat>=0&&s.kiln.heat<=1&&integer(s.kiln.seed)&&['good','perfect'].every(k=>Number.isFinite(s.kiln.bands?.[k])&&s.kiln.bands[k]>0)&&['perfect','good','fair'].every(k=>Number.isFinite(s.kiln.seconds?.[k])&&s.kiln.seconds[k]>=0)));

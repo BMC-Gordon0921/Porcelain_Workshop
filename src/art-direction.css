@@ -1033,3 +1033,12 @@ html[data-shell=full] .task-footer button,html[data-shell=full] .task-action-row
 .free-entry{border-color:var(--xz-cui);color:var(--xz-cui);font-weight:600}
 .free-entry:hover{border-color:var(--xz-cui);background:var(--xz-station-mist)}
 
+
+
+/* 自由创作：空白泥胚说明与塑形台的器型参考（v1.3.3） */
+.free-intro p{margin:0 0 12px;line-height:1.75}
+.free-tips{margin:0;padding-left:1.1em;display:grid;gap:8px;line-height:1.75}
+.free-tips b{color:var(--xz-ink)}
+.free-form-row{display:grid;gap:8px;margin-bottom:12px}
+.free-form-note{margin:0;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}
+.quest-free-note{margin:8px 0 0;font-size:var(--xz-fs-xs);color:var(--xz-ink-3)}

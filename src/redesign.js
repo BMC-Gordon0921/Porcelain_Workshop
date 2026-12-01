@@ -34,7 +34,11 @@ export function updateQuestRail(state,handlers){
  S=state;H=handlers;watchPanels();
  const rail=document.querySelector('.commissions');if(!rail)return;
  const p=Math.min(progress(state),4);
- const key=[state.scene,state.level,state.attempt,p,state.money,state.phase,state.canWork?1:0].join('|');
+ // 自由创作没有交付台，也不出硬币：任务板换成四步说明，参考图卡藏起来。
+ const free=!!state.freeRun;
+ const refCard=rail.querySelector('.reference-card');
+ if(refCard)refCard.hidden=free;
+ const key=[state.scene,state.level,state.attempt,p,state.money,state.phase,state.canWork?1:0,free?1:0].join('|');
  let board=rail.querySelector('.quest-board');
  if(!board){
   board=document.createElement('section');board.className='quest-board';
@@ -44,9 +48,19 @@ export function updateQuestRail(state,handlers){
  }
  if(key===sig)return;sig=key;
  const done=p>=4,step=STEPS[p],target=done?null:STATIONS.find(s=>s.id===step.id);
+ if(free){
+  const steps=STEPS.slice(0,4),done4=!!state.kilnResult,step4=done4?null:steps[Math.min(p,3)];
+  board.innerHTML='<p class="quest-kicker">自由创作</p>'
+   +'<b class="quest-goal">'+(done4?'这一件烧成了，已自动收进相册':step4.label+' · '+step4.what)+'</b>'
+   +'<button type="button" class="quest-cta" id="quest-cta">'+(done4?'看看相册':'去'+(CTA[step4.id]||step4.label))+'<span>→</span></button>'
+   +'<ol class="quest-steps">'+steps.map((s,i)=>'<li class="'+(i<p||done4?'done':i===p?'now':'todo')+'"><span>'+(i<p||done4?'✓':i+1)+'</span>'+s.label+'</li>').join('')+'</ol>'
+   +'<p class="quest-free-note">不评分、不出硬币，也不占订单格。</p>';
+  board.querySelector('#quest-cta').onclick=()=>{if(done4){const b=document.querySelector('#view-album');if(b)b.click();else H.toast('烧成了，已自动收进相册。');}else H.openStation(step4.id);};
+  return;
+ }
  board.innerHTML='<p class="quest-kicker">'+(state.canWork?'现在做这个':'本场景已完成')+'</p>'
   +'<b class="quest-goal">'+(done?'这一件做完了，去交付台估价':step.label+' · '+step.what)+'</b>'
-  +'<button type="button" class="quest-cta" id="quest-cta">'+(done?'去贴花台':'去'+(CTA[step.id]||target?.name||step.label))+'<span>→</span></button>'
+  +'<button type="button" class="quest-cta" id="quest-cta">'+(done?'去交付台':'去'+(CTA[step.id]||target?.name||step.label))+'<span>→</span></button>'
   +'<ol class="quest-steps">'+STEPS.map((s,i)=>'<li class="'+(i<p?'done':i===p?'now':'todo')+'"><span>'+(i<p?'✓':i+1)+'</span>'+s.label+'</li>').join('')+'</ol>';
  board.querySelector('#quest-cta').onclick=()=>{if(done||!state.canWork)H.routeTask();else H.openStation(step.id);};
 }
@@ -86,7 +100,9 @@ export function enrichResult(r){
 // v1.2.12：工序条以前只在开面板那一刻画一次，画完上色仍停在「上色」——玩家以为进度卡死。
 // 现在每一步都重算，主循环和每次落笔都能刷新。
 function paintSteps(strip,p){
- strip.innerHTML=STEPS.map((s,i)=>'<li class="'+(i<p?'done':i===p?'now':'todo')+'">'+(i+1)+'. '+s.label+'</li>').join('');
+ // 自由创作没有交付台：只画前四步。
+ const steps=S&&S.freeRun?STEPS.slice(0,4):STEPS;
+ strip.innerHTML=steps.map((s,i)=>'<li class="'+(i<p?'done':i===p?'now':'todo')+'">'+(i+1)+'. '+s.label+'</li>').join('');
 }
 export function refreshSteps(state){
  if(state)S=state;
